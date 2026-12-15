@@ -81,7 +81,7 @@ pub(crate) fn serve_with<B: AsRef<[u8]> + Send + 'static>(
                 body.len()
             )
             .unwrap();
-            stream.write_all(&body).unwrap();
+            stream.write_all(body).unwrap();
         }
         requests
     });
