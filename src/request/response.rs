@@ -78,9 +78,11 @@ impl ApiResponse {
         if self.status == 200 && code == Some(200) {
             return Ok(());
         }
-        let failure = code
-            .filter(|&c| c != 200)
-            .unwrap_or_else(|| if self.status == 200 { 502 } else { self.status });
+        let failure = code.filter(|&c| c != 200).unwrap_or(if self.status == 200 {
+            502
+        } else {
+            self.status
+        });
         Err(self.api_error(failure))
     }
 
