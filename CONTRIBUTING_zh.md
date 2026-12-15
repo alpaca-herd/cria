@@ -6,7 +6,7 @@
 
 # 参与 CRIA 贡献
 
-CRIA 是 CNMPlayer 维护的网易云音乐 API 客户端，源自 ncm-api-rs（NeteaseCloudMusicApi Enhanced 的 Rust 移植），并持续对照 api-enhanced 同步接口。本文说明分支与 PR 规则、开发环境、仓库结构、接口移植方式，以及格式与 CI 约定。
+CRIA 是 CNMPlayer 维护的网易云音乐 API 客户端，源自 ncm-api-rs（NeteaseCloudMusicApi Enhanced 的 Rust 移植），独立于 Node.js 项目维护。本文说明分支与 PR 规则、开发环境、仓库结构、接口移植方式，以及格式与 CI 约定。
 
 ## 分支与 PR 规则
 
@@ -50,8 +50,9 @@ cargo run --example cloudsearch -- 海阔天空   # 需要网络
 
 | 路径 | 内容 |
 | --- | --- |
-| `src/lib.rs` | crate 根：模块声明与公开导出（`ApiClient`、`ApiResponse`、`CryptoType`、`RequestOption`、`Query`、`NcmError`）。 |
-| `src/request.rs` | `ApiClient`：按加密方式构造请求、请求头、客户端持有的 cookie jar 与 xeapi 状态、deadline 与回包解码。 |
+| `src/lib.rs` | crate 根：模块声明与公开导出（`ApiClient`、`ApiResponse`、`CryptoType`、`RequestOption`、`Query`、`PlaylistSnapshot`、`NcmError`）。 |
+| `src/request.rs`、`src/request/` | `ApiClient`、协议准备、会话状态、网络期限、解码和业务码。 |
+| `src/upload.rs` | 共用上传逻辑；公开步骤和复合流程仍由 `ApiClient` 提供。 |
 | `src/crypto.rs` | weapi、eapi、linuxapi、xeapi 的加解密。 |
 | `src/api/` | 一个上游模块一个文件，各自通过 `impl ApiClient` 增加方法；`mod.rs` 负责注册并定义 `Query`。 |
 | `src/util/` | 上游常量（`config.rs`）、cookie 解析与会话 jar（`cookie.rs`）、设备标识与 IP 工具。 |
@@ -63,19 +64,20 @@ cargo run --example cloudsearch -- 海阔天空   # 需要网络
 
 ## 移植接口
 
-新增与修改的接口以上游项目为准，CRIA 不自创接口。
+接口语义主要参考 [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)。由 CRIA 独立决定采纳哪些变更，不自动同步，也不引入 Node 项目作为依赖。
+Rust 方法可以组合或拆分已有操作，但不自行发明服务端接口。
 
-1. 以 [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) 的 `module/<name>.js` 为起点，Rust 文件与方法同名（`src/api/<name>.rs`、`ApiClient::<name>`）。
+1. 从固定提交的 `module/<name>.js` 开始，并核对其委托的插件和公共请求层。文件和方法尽量同名（`src/api/<name>.rs`、`ApiClient::<name>`），遵循 Rust 命名惯例。
 2. 保持上游语义：URL、加密方式、请求体字段、默认值、cookie 覆盖以及回包后处理。有意的差异要在注释里说明原因。
 3. 像现有接口一样写上 `/// 对应 Node.js module/<name>.js` 文档行，并在 `src/api/mod.rs` 对应分组中注册模块。
-4. 按相邻条目的格式在 `docs/API.md` 中补充文档。
+4. 在 `docs/API.md` 中按 Rust 真实签名给出必需参数、调用示例与业务结果判定方式。
 5. PR 中附上所移植的上游文件与提交链接，并说明验证方式。
 
-公共请求行为（`src/request.rs`、`src/crypto.rs`、`src/util/`）的改动会影响所有接口：请补测试，并保持 README 中的客户端约定准确。
+公共请求行为（`src/request/`、`src/crypto.rs`、`src/util/`）的改动会影响所有接口：请补测试，并保持 README 中的客户端约定准确。
 
 ## 有意不移植的上游模块
 
-CRIA 有意不把以下 `api-enhanced` 模块作为独立的 `ApiClient` 方法公开：
+CRIA 有意不把以下 MFC 模块作为独立的 `ApiClient` 方法公开：
 
 - `decrypt`：上游服务端调试辅助接口；CRIA 改为提供本地 EAPI 解密实现。
 - `register_checktoken_v2` / `register_checktoken_v3`：易盾 token 获取已内置在请求层。

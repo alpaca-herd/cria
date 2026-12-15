@@ -7,7 +7,7 @@
 # Contributing to CRIA
 
 CRIA is the NetEase Cloud Music API client maintained by CNMPlayer. It originates from ncm-api-rs, a Rust port
-of NeteaseCloudMusicApi Enhanced, and keeps its endpoints in sync with api-enhanced. This document covers the
+of NeteaseCloudMusicApi Enhanced. CRIA is maintained independently of the Node.js projects. This document covers the
 branch and pull-request rules, the development environment, the repository layout, how to port an endpoint,
 and the formatting and CI conventions.
 
@@ -65,8 +65,9 @@ describe the result in the pull request instead of committing it.
 
 | Path | Contents |
 | --- | --- |
-| `src/lib.rs` | Crate root: module declarations and the public re-exports (`ApiClient`, `ApiResponse`, `CryptoType`, `RequestOption`, `Query`, `NcmError`). |
-| `src/request.rs` | `ApiClient`: request construction per encryption scheme, headers, the client-owned cookie jar and xeapi state, deadlines and response decoding. |
+| `src/lib.rs` | Crate root: module declarations and the public re-exports (`ApiClient`, `ApiResponse`, `CryptoType`, `RequestOption`, `Query`, `PlaylistSnapshot`, `NcmError`). |
+| `src/request.rs`, `src/request/` | `ApiClient`, protocol preparation, session state, transport deadlines, decoding and business codes. |
+| `src/upload.rs` | Shared upload operations; public steps and combined flows remain on `ApiClient`. |
 | `src/crypto.rs` | weapi, eapi, linuxapi and xeapi encryption and decryption. |
 | `src/api/` | One file per upstream module, each adding methods to `ApiClient` through `impl ApiClient`; `mod.rs` registers them and defines `Query`. |
 | `src/util/` | Upstream constants (`config.rs`), cookie parsing and the session jar (`cookie.rs`), device identifiers and IP helpers. |
@@ -78,24 +79,25 @@ describe the result in the pull request instead of committing it.
 
 ## Porting an endpoint
 
-New and changed endpoints follow the upstream project; CRIA does not invent endpoints of its own.
+Use [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) as the primary reference for endpoint behavior. We choose changes independently; do not
+add the Node project as a dependency or automatically import changes. A Rust method may combine or expose
+individual steps of an existing operation without introducing new service endpoints.
 
-1. Start from the upstream file `module/<name>.js` in
-   [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) and name the
-   Rust file and method after it (`src/api/<name>.rs`, `ApiClient::<name>`).
+1. Start from `module/<name>.js` at a specific commit. Follow any delegated plugins and the request layer.
+   Use `src/api/<name>.rs` and `ApiClient::<name>` where possible, adapting names to Rust conventions.
 2. Keep the upstream semantics: URL, encryption scheme, request body fields, defaults, cookie overrides and any
    response post-processing. Note deliberate differences in a comment that explains why.
 3. Add the `/// 对应 Node.js module/<name>.js` doc line like the existing endpoints, and register the module
    in `src/api/mod.rs` under the matching section.
-4. Document the method in `docs/API.md` in the same format as its neighbours.
+4. Document the method in `docs/API.md` using the Rust signature. Show the required parameters and describe how to interpret business results.
 5. In the pull request, link the upstream file and commit you ported and state how you verified it.
 
-Changes to shared request behavior (`src/request.rs`, `src/crypto.rs`, `src/util/`) affect every endpoint;
+Changes to shared request behavior (`src/request/`, `src/crypto.rs`, `src/util/`) affect every endpoint;
 add tests for them and keep the client contract in the README accurate.
 
 ## Intentionally omitted upstream modules
 
-CRIA intentionally does not expose these `api-enhanced` modules as independent `ApiClient` methods:
+CRIA intentionally does not expose these MFC modules as independent `ApiClient` methods:
 
 - `decrypt`: an upstream server-side debugging helper; CRIA exposes its local EAPI decrypt implementation instead.
 - `register_checktoken_v2` / `register_checktoken_v3`: anti-cheat token acquisition is internal to the request layer.

@@ -30,8 +30,8 @@ visits the repository, downloads the crate or reads this page.
 CRIA is not an official NetEase Cloud Music product or SDK. It has no affiliation, authorization,
 sponsorship, partnership or endorsement from NetEase Cloud Music or its affiliates. The endpoints,
 encryption schemes and request formats it implements were derived by the community from public client
-behavior and from [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced);
-they are not a published or guaranteed interface.
+behavior and the earlier NeteaseCloudMusicApi Enhanced project. CRIA is maintained independently and uses
+[MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) as its primary behavioral reference. These interfaces are not officially published or guaranteed.
 
 Names and trademarks mentioned in the code or documentation identify services or projects and remain
 subject to their owners' rights.
@@ -40,8 +40,8 @@ subject to their owners' rights.
 
 The service can change or withdraw endpoints, parameters, encryption, risk controls or account rules at
 any time and without notice. An endpoint that works today may fail, return different data or trigger
-verification later. Apart from the endpoints CNMPlayer uses, CRIA's endpoints are faithful ports of the
-upstream project that the maintainers have not individually verified against the live service.
+verification later. The maintainers have not verified every endpoint against the live service. Rust method
+parameters and return values can differ from those in the reference implementation.
 
 The project promises no uninterrupted operation, compatibility, response time or continued maintenance.
 Do not build safety-critical, business-critical or data-retention-critical systems on it.

@@ -10,6 +10,24 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `ApiResponse::business_code()` 与 `business_code_in()` 读取数字或字符串业务码；`require_success()` 用于要求明确成功的步骤。
+- `PlaylistSnapshot` 和 `playlist_tracks_page` 可按一次歌单详情的 ID 顺序连续翻页。
+- 在保留分步接口的同时提供云盘上传、上传地址查询、完成发布、自动检查后导入及按图片更新歌单封面的复合调用。
+
+### 变更
+
+- CRIA 继续独立维护，当前接口语义主要参考 [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)。
+- `like` 的 `like`、`dj_program` 的 `asc` 仅接受 `true` / `1` 和 `false` / `0`。缺少必需操作参数、非法歌单导入输入会在请求前返回 `InvalidParam`。
+- 同设备首次并发请求共享注册；更换登录态后旧响应不能覆盖新会话。直连与上传分块也使用单次请求超时设置。
+
+### 修复
+
+- 歌单越界取页不再崩溃；动态账号查询失败不再误报未登录；动态评论点赞使用完整 `threadId`。
+- `check_music` 保留原数据并补充可用性说明；`song_url` 按请求 ID 排序；歌单导入补齐默认名称与 URI 编码。
+- 上传步骤失败时停止后续提交；修正多点文件名处理。
+
 ## [0.1.1] - 2026-11-19
 
 ### 变更

@@ -13,6 +13,24 @@ public API. `CHANGELOG_zh.md` carries the same entries in Simplified Chinese.
 
 ## [Unreleased]
 
+### Added
+
+- Read numeric and string business codes with `ApiResponse::business_code()` and `business_code_in()`. Use `require_success()` for steps that require explicit success.
+- `PlaylistSnapshot` and `playlist_tracks_page` let callers page through one ordered set of playlist IDs.
+- Cloud upload, upload URL lookup, completion and publication, checked cloud import and playlist cover updates from image bytes now complement individual upload steps.
+
+### Changed
+
+- CRIA remains independently maintained and now uses [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) as its primary reference for endpoint behavior.
+- `like` on `like` and `asc` on `dj_program` accept only `true` / `1` and `false` / `0`. Missing required actions and invalid playlist imports return `InvalidParam` before sending requests.
+- Concurrent first use shares registration for the active device. Late responses cannot replace a new login session. Direct HTTP calls and upload parts respect the per-request timeout.
+
+### Fixed
+
+- Out-of-range playlist offsets no longer panic. Activity aggregation preserves account failures. Likes on activity comments use the full `threadId`.
+- `check_music` adds availability information without discarding the original data. `song_url` follows the input ID order. Playlist import supplies default names and encodes URIs.
+- Uploads stop after failed steps and preserve file names containing multiple dots.
+
 ## [0.1.1] - 2026-11-19
 
 ### Changed
