@@ -56,6 +56,7 @@ thiserror = "2"
 urlencoding = "2"
 chrono = "0.4"
 regex-lite = "0.1"
+roxmltree = { version = "0.21", default-features = false, features = ["std"] }
 aes-gcm = { version = "0.11", default-features = false, features = ["aes", "alloc"] }
 hmac = "0.13"
 sha2 = "0.11"

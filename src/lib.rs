@@ -11,6 +11,7 @@ pub mod api;
 pub mod crypto;
 pub mod error;
 pub mod request;
+mod upload;
 pub mod util;
 
 #[cfg(test)]

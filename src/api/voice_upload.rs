@@ -1,18 +1,59 @@
 use super::Query;
 use crate::error::{NcmError, Result};
-/// 上传音频（声音）
-/// 对应 Node.js module/voice_upload.js
-///
-/// 注意: 此端点涉及复杂的分块上传流程（multipart upload 到 NOS 对象存储）。
-/// 由于 Rust SDK 是纯库，文件读取由调用者负责，需传入完整的音频二进制数据。
-use crate::request::{ApiClient, ApiResponse, CryptoType, direct_request_headers};
-use serde_json::json;
+use crate::request::{ApiClient, ApiResponse, CryptoType};
+use crate::upload::{
+    NosObject, check_nos_body, checked, file_type, required, response_id, split_name, upload_name,
+};
+use bytes::Bytes;
+use http::header::{ETAG, HeaderMap, HeaderValue};
+use rand::RngExt;
+use roxmltree::Document;
+use serde_json::{Value, json};
+use std::borrow::Cow;
+use std::fmt::Write;
+
+const PART_SIZE: usize = 10 * 1024 * 1024;
+
+struct Voice<'a> {
+    name: Cow<'a, str>,
+    ext: &'a str,
+    mime: HeaderValue,
+    data: Bytes,
+}
+
+impl<'a> Voice<'a> {
+    fn new(
+        query: &'a Query,
+        file_name: &'a str,
+        data: Vec<u8>,
+        mimetype: Option<&str>,
+    ) -> Result<Self> {
+        let mime = file_type(file_name, &data, mimetype, "audio/mpeg")?;
+        for key in [
+            "voiceListId",
+            "categoryId",
+            "secondCategoryId",
+            "description",
+        ] {
+            required(query, key)?;
+        }
+        let (stem, ext) = split_name(file_name);
+        let name = match query.get("songName").filter(|s| !s.trim().is_empty()) {
+            Some(name) => Cow::Borrowed(name),
+            None => Cow::Owned(upload_name(stem)?),
+        };
+        Ok(Self {
+            name,
+            ext,
+            mime,
+            data: Bytes::from(data),
+        })
+    }
+}
 
 impl ApiClient {
     /// 上传声音封面图片并返回 `imgId` 与 `url_pre`。
-    ///
-    /// 这是上游 `voice_upload` 的 `imgFile` 分支在 Rust 中的显式版本；调用方随后可将
-    /// 返回的 `imgId` 放入 `coverImgId`，或直接使用 [`ApiClient::voice_upload_with_cover`]。
+    /// 对应 Node.js module/voice_upload.js 的 `imgFile` 分支。
     pub async fn upload_voice_cover(
         &self,
         query: &Query,
@@ -20,65 +61,11 @@ impl ApiClient {
         image_data: Vec<u8>,
         image_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
-        let token_res = self
-            .request(
-                "/api/nos/token/alloc",
-                json!({
-                    "bucket": "yyimgs",
-                    "ext": "jpg",
-                    "filename": image_name,
-                    "local": false,
-                    "nos_product": 0,
-                    "return_body": "{\"code\":200,\"size\":\"$(ObjectSize)\"}",
-                    "type": "other"
-                }),
-                query.to_option(CryptoType::Weapi),
-            )
-            .await?;
-        let result = &token_res.body["result"];
-        let required = |field: &str| {
-            result[field]
-                .as_str()
-                .filter(|value| !value.is_empty())
-                .ok_or_else(|| NcmError::Unknown(format!("NOS token response omitted {field}")))
-        };
-        let object_key = required("objectKey")?;
-        let token = required("token")?;
-        let doc_id = &result["docId"];
-        if !doc_id.is_number() && doc_id.as_str().is_none_or(str::is_empty) {
-            return Err(NcmError::Unknown("NOS token response omitted docId".into()));
-        }
-        let upload_url = format!(
-            "https://nosup-hz1.127.net/yyimgs/{}?offset=0&complete=true&version=1.0",
-            object_key
-        );
-        let response = self
-            .client
-            .post(&upload_url)?
-            .headers(direct_request_headers())
-            .header("x-nos-token", token)?
-            .header("Content-Type", image_mimetype.unwrap_or("image/jpeg"))?
-            .body(image_data)
-            .send()
-            .await?;
-        if !response.status().is_success() {
-            return Err(NcmError::from_api(
-                i64::from(response.status().as_u16()),
-                "NOS cover upload failed".into(),
-            ));
-        }
-        Ok(ApiResponse {
-            status: 200,
-            body: json!({
-                "code": 200,
-                "imgId": doc_id,
-                "url_pre": format!("https://p1.music.126.net/{}", object_key)
-            }),
-            cookie: token_res.cookie,
-        })
+        self.upload_image(query, image_name, image_data, image_mimetype)
+            .await
     }
 
-    /// 上传音频并先上传封面；等价于上游 `voice_upload` 的 `imgFile` 路径。
+    /// 先上传新封面再上传声音，新图片优先于 `coverImgId`。
     pub async fn voice_upload_with_cover(
         &self,
         query: &Query,
@@ -89,38 +76,17 @@ impl ApiClient {
         cover_data: Vec<u8>,
         cover_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
+        let voice = Voice::new(query, file_name, file_data, file_mimetype)?;
         let cover = self
             .upload_voice_cover(query, cover_name, cover_data, cover_mimetype)
             .await?;
-        let id = &cover.body["imgId"];
-        let cover_id = id.as_str().map_or_else(|| id.to_string(), str::to_owned);
-        let mut upload_query = query.clone();
-        upload_query
-            .params
-            .insert("coverImgId".to_string(), cover_id);
-        self.voice_upload(&upload_query, file_name, file_data, file_mimetype)
-            .await
+        self.submit_voice(query, voice, &cover.body["imgId"]).await
     }
 
-    /// 上传音频文件
-    ///
-    /// query 参数:
-    /// - `songName`: 歌曲名（可选，默认从文件名推断）
-    /// - `autoPublish`: 是否自动发布 (1=是, 0=否)
-    /// - `autoPublishText`: 自动发布文案
-    /// - `description`: 描述
-    /// - `voiceListId`: 声音列表 ID
-    /// - `coverImgId`: 封面图 ID
-    /// - `categoryId`: 分类 ID
-    /// - `secondCategoryId`: 二级分类 ID
-    /// - `composedSongs`: 关联歌曲 ID，逗号分隔
-    /// - `privacy`: 是否私密 (1=是, 0=否)
-    /// - `publishTime`: 发布时间
-    /// - `orderNo`: 排序号
-    ///
-    /// `file_name`: 原始文件名（如 "song.mp3"）
-    /// `file_data`: 音频文件的完整二进制数据
-    /// `file_mimetype`: MIME 类型，如 "audio/mpeg"
+    /// 上传音频，对应 Node.js module/voice_upload.js。
+    /// 需要 `voiceListId`、`coverImgId`、`categoryId`、`secondCategoryId` 和 `description`。
+    /// `songName` 默认取清理后的文件名；可选 `autoPublish`、`autoPublishText`、`privacy`、
+    /// `publishTime`、`orderNo` 和逗号分隔的 `composedSongs`。
     pub async fn voice_upload(
         &self,
         query: &Query,
@@ -128,214 +94,218 @@ impl ApiClient {
         file_data: Vec<u8>,
         file_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
-        let mimetype = file_mimetype.unwrap_or("audio/mpeg");
+        let voice = Voice::new(query, file_name, file_data, file_mimetype)?;
+        let cover = required(query, "coverImgId")?;
+        self.submit_voice(query, voice, &json!(cover)).await
+    }
 
-        // 提取文件扩展名
-        let ext = file_name.rsplit('.').next().unwrap_or("mp3");
-
-        // 推断文件名
-        let filename = if let Some(name) = query.get("songName") {
-            name.to_string()
-        } else {
-            file_name
-                .rsplit('.')
-                .next_back()
-                .unwrap_or(file_name)
-                .replace(' ', "")
-                .replace('.', "_")
-        };
-
-        // Step 1: 申请上传 token
-        let token_data = json!({
-            "bucket": "ymusic",
-            "ext": ext,
-            "filename": filename,
-            "local": false,
-            "nos_product": 0,
-            "type": "other"
-        });
-
-        let token_res = self
-            .request(
+    async fn submit_voice(
+        &self,
+        query: &Query,
+        voice: Voice<'_>,
+        cover_id: &Value,
+    ) -> Result<ApiResponse> {
+        let allocation = checked(
+            self.request(
                 "/api/nos/token/alloc",
-                token_data,
+                json!({
+                    "bucket": "ymusic",
+                    "ext": voice.ext.to_ascii_lowercase(),
+                    "filename": voice.name,
+                    "local": false,
+                    "nos_product": 0,
+                    "type": "other"
+                }),
                 query.to_option(CryptoType::Weapi),
             )
+            .await,
+            "声音上传凭据申请失败",
+        )?;
+        let result = &allocation.body["result"];
+        let object = NosObject::parse(result)?;
+        let doc_id = response_id(result, "docId")?;
+        self.upload_voice_parts(&object, voice.mime, voice.data, PART_SIZE)
             .await?;
 
-        let result = &token_res.body["result"];
-        let object_key_raw = result["objectKey"].as_str().unwrap_or_default();
-        let object_key = object_key_raw.replace('/', "%2F");
-        let token = result["token"].as_str().unwrap_or_default().to_string();
-        let doc_id = result["docId"].clone();
-
-        // Step 2: 初始化 multipart upload
-        let init_url = format!("https://ymusic.nos-hz.163yun.com/{}?uploads", object_key);
-
-        let init_res = self
-            .client
-            .post(&init_url)?
-            .headers(direct_request_headers())
-            .header("x-nos-token", &token)?
-            .header("X-Nos-Meta-Content-Type", mimetype)?
-            .send()
-            .await
-            .map_err(crate::error::NcmError::Http)?;
-
-        let init_xml = init_res
-            .text()
-            .await
-            .map_err(crate::error::NcmError::Http)?;
-
-        // 简单解析 XML 获取 UploadId
-        let upload_id = init_xml
-            .split("<UploadId>")
-            .nth(1)
-            .and_then(|s| s.split("</UploadId>").next())
-            .unwrap_or_default()
-            .to_string();
-
-        // Step 3: 分块上传（每块 10MB）
-        let block_size = 10 * 1024 * 1024;
-        let file_size = file_data.len();
-        let mut offset = 0usize;
-        let mut block_index = 1u32;
-        let mut etags = Vec::new();
-
-        while offset < file_size {
-            let end = (offset + block_size).min(file_size);
-            let chunk = file_data[offset..end].to_vec();
-
-            let part_url = format!(
-                "https://ymusic.nos-hz.163yun.com/{}?partNumber={}&uploadId={}",
-                object_key, block_index, upload_id
-            );
-
-            let part_res = self
-                .client
-                .put(&part_url)?
-                .headers(direct_request_headers())
-                .header("x-nos-token", &token)?
-                .header("Content-Type", mimetype)?
-                .body(chunk)
-                .send()
-                .await
-                .map_err(crate::error::NcmError::Http)?;
-
-            if let Some(etag) = part_res.headers().get("etag") {
-                etags.push(etag.to_str().unwrap_or_default().to_string());
-            }
-
-            offset = end;
-            block_index += 1;
-        }
-
-        // Step 4: 完成 multipart upload
-        let mut complete_xml = String::from("<CompleteMultipartUpload>");
-        for (i, etag) in etags.iter().enumerate() {
-            complete_xml.push_str(&format!(
-                "<Part><PartNumber>{}</PartNumber><ETag>{}</ETag></Part>",
-                i + 1,
-                etag
-            ));
-        }
-        complete_xml.push_str("</CompleteMultipartUpload>");
-
-        let complete_url = format!(
-            "https://ymusic.nos-hz.163yun.com/{}?uploadId={}",
-            object_key, upload_id
-        );
-
-        self.client
-            .post(&complete_url)?
-            .headers(direct_request_headers())
-            .header("Content-Type", "text/plain;charset=UTF-8")?
-            .header("X-Nos-Meta-Content-Type", mimetype)?
-            .header("x-nos-token", &token)?
-            .body(complete_xml)
-            .send()
-            .await
-            .map_err(crate::error::NcmError::Http)?;
-
-        // Step 5: 生成 UUID 风格的 dupkey
-        let dupkey = generate_dupkey();
-
-        let auto_publish = query.get("autoPublish").map(|v| v == "1").unwrap_or(false);
-        let privacy = query.get("privacy").map(|v| v == "1").unwrap_or(false);
-        let composed_songs: Vec<String> = query
-            .get("composedSongs")
-            .map(|s| s.split(',').map(|x| x.to_string()).collect())
-            .unwrap_or_default();
-
-        let voice_data = json!([{
-            "name": filename,
-            "autoPublish": auto_publish,
-            "autoPublishText": query.get_or("autoPublishText", ""),
-            "description": query.get_or("description", ""),
-            "voiceListId": query.get_or("voiceListId", ""),
-            "coverImgId": query.get_or("coverImgId", ""),
-            "dfsId": doc_id,
-            "categoryId": query.get_or("categoryId", ""),
-            "secondCategoryId": query.get_or("secondCategoryId", ""),
-            "composedSongs": composed_songs,
-            "privacy": privacy,
-            "publishTime": query.get_or("publishTime", "0").parse::<i64>().unwrap_or(0),
-            "orderNo": query.get_or("orderNo", "1").parse::<i64>().unwrap_or(1),
-        }]);
-
-        let voice_data_str = serde_json::to_string(&voice_data).unwrap_or_default();
-
-        // Step 6: preCheck
-        let _pre_check = self
-            .request(
+        let data = voice_metadata(query, &voice.name, doc_id, cover_id).to_string();
+        // 仅这两个 API 请求携带本次声音的 NOS 凭据，不修改客户端的默认请求头。
+        let mut headers = HeaderMap::new();
+        headers.insert("x-nos-token", object.token);
+        checked(
+            self.request_with_headers(
                 "/api/voice/workbench/voice/batch/upload/preCheck",
-                json!({
-                    "dupkey": generate_dupkey(),
-                    "voiceData": voice_data_str
-                }),
+                json!({ "dupkey": generate_dupkey(), "voiceData": data }),
                 query.to_option(CryptoType::default()),
+                headers.clone(),
             )
-            .await?;
-
-        // Step 7: 实际上传
-        let upload_result = self
-            .request(
+            .await,
+            "声音发布预检查失败",
+        )?;
+        let mut published = checked(
+            self.request_with_headers(
                 "/api/voice/workbench/voice/batch/upload/v2",
-                json!({
-                    "dupkey": dupkey,
-                    "voiceData": voice_data_str
-                }),
+                json!({ "dupkey": generate_dupkey(), "voiceData": data }),
                 query.to_option(CryptoType::default()),
+                headers,
+            )
+            .await,
+            "声音发布失败",
+        )?;
+        let mut body = json!({ "code": 200 });
+        body["data"] = published.body["data"].take();
+        published.body = body;
+        Ok(published)
+    }
+
+    async fn upload_voice_parts(
+        &self,
+        object: &NosObject<'_>,
+        mime: HeaderValue,
+        data: Bytes,
+        part_size: usize,
+    ) -> Result<()> {
+        let url = format!(
+            "https://ymusic.nos-hz.163yun.com/{}",
+            urlencoding::encode(object.key)
+        );
+        let init = self
+            .direct(
+                self.client
+                    .post(format!("{url}?uploads"))?
+                    .header("x-nos-token", object.token.clone())?
+                    .header("X-Nos-Meta-Content-Type", mime.clone())?,
             )
             .await?;
-
-        Ok(ApiResponse {
-            status: 200,
-            body: json!({
-                "code": 200,
-                "data": upload_result.body["data"]
-            }),
-            cookie: upload_result.cookie,
-        })
+        let upload_id = multipart_id(init.body())?;
+        let mut xml = String::from("<CompleteMultipartUpload>");
+        for (index, start) in (0..data.len()).step_by(part_size).enumerate() {
+            let number = index + 1;
+            let chunk = data.slice(start..(start + part_size).min(data.len()));
+            let part = self
+                .direct(
+                    self.client
+                        .put(format!("{url}?partNumber={number}&uploadId={upload_id}"))?
+                        .header("x-nos-token", object.token.clone())?
+                        .header("Content-Type", mime.clone())?
+                        .body(chunk),
+                )
+                .await?;
+            check_nos_body(part.body())?;
+            append_part(&mut xml, number, part.headers())?;
+        }
+        drop(data);
+        xml.push_str("</CompleteMultipartUpload>");
+        let complete = self
+            .direct(
+                self.client
+                    .post(format!("{url}?uploadId={upload_id}"))?
+                    .header("Content-Type", "text/plain;charset=UTF-8")?
+                    .header("X-Nos-Meta-Content-Type", mime)?
+                    .header("x-nos-token", object.token.clone())?
+                    .body(xml),
+            )
+            .await?;
+        // NOS 可能先返回 HTTP 200，再在 XML 中报告合并失败。
+        let body = complete.body().trim_ascii();
+        if body.starts_with(b"<") {
+            multipart_result(body, "CompleteMultipartUploadResult")?;
+            Ok(())
+        } else {
+            check_nos_body(body)
+        }
     }
 }
 
-/// 生成 UUID v4 风格的 dupkey
+fn multipart_result<'a>(body: &'a [u8], expected: &str) -> Result<Document<'a>> {
+    let invalid = || NcmError::Unknown("NOS 分块上传响应无效或上传失败".into());
+    let text = std::str::from_utf8(body).map_err(|_| invalid())?;
+    let doc = Document::parse(text).map_err(|_| invalid())?;
+    let root = doc.root_element();
+    if root.tag_name().name() != expected
+        || root
+            .descendants()
+            .any(|node| node.tag_name().name() == "Error")
+    {
+        return Err(invalid());
+    }
+    Ok(doc)
+}
+
+fn multipart_id(body: &[u8]) -> Result<String> {
+    let doc = multipart_result(body, "InitiateMultipartUploadResult")?;
+    let mut ids = doc
+        .root_element()
+        .children()
+        .filter(|node| node.tag_name().name() == "UploadId");
+    let id = ids
+        .next()
+        .filter(|node| node.children().count() == 1 && ids.next().is_none())
+        .and_then(|node| node.text())
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| NcmError::Unknown("NOS 未返回有效的 UploadId".into()))?;
+    Ok(urlencoding::encode(id).into_owned())
+}
+
+fn append_part(xml: &mut String, number: usize, headers: &HeaderMap) -> Result<()> {
+    let etag = headers
+        .get(ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::trim)
+        .filter(|value| !value.trim_matches('"').trim().is_empty())
+        .ok_or_else(|| NcmError::Unknown(format!("NOS 分块 {number} 缺少有效的 ETag")))?;
+    write!(xml, "<Part><PartNumber>{number}</PartNumber><ETag>").unwrap();
+    for c in etag.chars() {
+        match c {
+            '&' => xml.push_str("&amp;"),
+            '<' => xml.push_str("&lt;"),
+            '>' => xml.push_str("&gt;"),
+            _ => xml.push(c),
+        }
+    }
+    xml.push_str("</ETag></Part>");
+    Ok(())
+}
+
+fn voice_metadata(query: &Query, name: &str, doc_id: &Value, cover_id: &Value) -> Value {
+    let composed: Vec<&str> = query
+        .get("composedSongs")
+        .filter(|s| !s.is_empty())
+        .map(|s| s.split(',').collect())
+        .unwrap_or_default();
+    json!([{
+        "name": name,
+        "autoPublish": query.get("autoPublish") == Some("1"),
+        "autoPublishText": query.get("autoPublishText").unwrap_or(""),
+        "description": query.get("description"),
+        "voiceListId": query.get("voiceListId"),
+        "coverImgId": cover_id,
+        "dfsId": doc_id,
+        "categoryId": query.get("categoryId"),
+        "secondCategoryId": query.get("secondCategoryId"),
+        "composedSongs": composed,
+        "privacy": query.get("privacy") == Some("1"),
+        "publishTime": query.get_i64("publishTime", 0),
+        "orderNo": query.get_i64("orderNo", 1)
+    }])
+}
+
+/// 生成 UUID v4 格式的 dupkey。
 fn generate_dupkey() -> String {
-    use rand::RngExt;
-    let hex_digits = b"0123456789abcdef";
+    let digits = b"0123456789abcdef";
     let mut rng = rand::rng();
-    let mut s = [0u8; 36];
-
-    for item in &mut s {
-        *item = hex_digits[rng.random_range(0..16)];
+    let mut key = String::with_capacity(36);
+    for i in 0..36 {
+        let byte = match i {
+            8 | 13 | 18 | 23 => b'-',
+            14 => b'4',
+            19 => digits[rng.random_range(8..12)],
+            _ => digits[rng.random_range(0..16)],
+        };
+        key.push(char::from(byte));
     }
-    s[14] = b'4';
-    s[19] = hex_digits[((s[19] & 0x3) | 0x8) as usize];
-    s[8] = b'-';
-    s[13] = b'-';
-    s[18] = b'-';
-    s[23] = b'-';
-
-    String::from_utf8_lossy(&s).to_string()
+    key
 }
+
+#[cfg(test)]
+mod tests;
