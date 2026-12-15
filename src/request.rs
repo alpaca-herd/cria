@@ -21,9 +21,8 @@ const ANTI_CHEAT_TOKEN_TIMEOUT: Duration = Duration::from_secs(10);
 static ANTI_CHEAT_TOKEN_REGEX: LazyLock<regex_lite::Regex> =
     LazyLock::new(|| regex_lite::Regex::new(r#"null\(\[(\d+),\d+,"([^"]+)"\]\)"#).unwrap());
 
-/// 特殊状态码集合（视为 200）
-static SPECIAL_STATUS_CODES: LazyLock<std::collections::HashSet<i64>> =
-    LazyLock::new(|| [201, 302, 400, 502, 800, 801, 802, 803].into());
+mod response;
+use response::{decode_response_body, response_from_body};
 
 /// WNMCID：上游每个进程生成一次，与账号和设备无关，保持进程级。
 static WNMCID: LazyLock<String> = LazyLock::new(generate_wnmcid);
@@ -118,52 +117,6 @@ fn api_endpoint(uri: &str) -> Result<&str> {
         .ok_or_else(|| {
             NcmError::InvalidParam("API URI must start with /api/ and name an endpoint".to_string())
         })
-}
-
-/// 加密回包解密失败时与上游一致退回原文：服务端的错误回包常是未加密的明文 JSON。
-fn decode_response_body(bytes: &[u8], encrypted: bool) -> Result<Value> {
-    if encrypted {
-        crypto::eapi_res_decrypt_bytes(bytes)
-            .or_else(|error| serde_json::from_slice(bytes).map_err(|_| error))
-    } else {
-        serde_json::from_slice(bytes)
-            .map_err(|source| NcmError::response_decode("plain", bytes.len(), source))
-    }
-}
-
-fn response_from_body(status_code: i64, body: Value, cookie: Vec<String>) -> Result<ApiResponse> {
-    let mut status = body
-        .get("code")
-        .and_then(|c| {
-            c.as_i64()
-                .or_else(|| c.as_str().and_then(|s| s.parse().ok()))
-        })
-        .unwrap_or(status_code);
-
-    // Preserve protocol-specific status semantics and the original body.
-    if SPECIAL_STATUS_CODES.contains(&status) {
-        status = 200;
-    }
-    if !(100..600).contains(&status) {
-        status = 400;
-    }
-
-    let answer = ApiResponse {
-        status,
-        body,
-        cookie,
-    };
-    if status == 200 {
-        Ok(answer)
-    } else {
-        let msg = answer
-            .body
-            .get("msg")
-            .and_then(|m| m.as_str())
-            .unwrap_or("Unknown error")
-            .to_string();
-        Err(NcmError::from_api(status, msg))
-    }
 }
 
 /// 加密类型

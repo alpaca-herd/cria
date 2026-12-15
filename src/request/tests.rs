@@ -71,6 +71,22 @@ fn successful_response_preserves_status_body_and_cookies() {
 }
 
 #[test]
+fn business_code_does_not_confuse_normalized_responses_with_success() {
+    for (value, expected) in [
+        (serde_json::json!(200), Some(200)),
+        (serde_json::json!("200"), Some(200)),
+        (serde_json::json!("801"), Some(801)),
+        (serde_json::json!(502), Some(502)),
+        (serde_json::json!("502"), Some(502)),
+        (serde_json::json!("pending"), None),
+    ] {
+        let response = response_from_body(200, serde_json::json!({"code":value}), vec![]).unwrap();
+        assert_eq!(response.business_code(), expected);
+        assert_eq!(response.require_success().is_ok(), expected == Some(200));
+    }
+}
+
+#[test]
 fn api_uri_requires_nonempty_api_endpoint() {
     assert_eq!(api_endpoint("/api/song/detail").unwrap(), "song/detail");
     assert_eq!(api_endpoint("/api/歌曲").unwrap(), "歌曲");

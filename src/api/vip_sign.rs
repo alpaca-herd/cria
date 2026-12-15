@@ -26,8 +26,8 @@ impl ApiClient {
                 query.to_option(CryptoType::Eapi),
             )
             .await?;
-        let signed = task_sign.body.get("code").and_then(|v| v.as_i64()) == Some(200)
-            && checkin_detail.body.get("code").and_then(|v| v.as_i64()) == Some(200);
+        let signed =
+            task_sign.business_code() == Some(200) && checkin_detail.business_code() == Some(200);
         Ok(ApiResponse {
             status: 200,
             body: json!({
