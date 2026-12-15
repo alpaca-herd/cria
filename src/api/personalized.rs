@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /personalized
     pub async fn personalized(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
+            "limit": query.get_i64("limit", 30),
             "total": true,
             "n": 1000
         });

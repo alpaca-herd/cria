@@ -1,4 +1,10 @@
-use super::*;
+use super::response::{decode_response_body, response_from_body};
+use super::session::fallback_nmtid;
+use super::{ApiClient, CryptoType, RequestOption, api_endpoint};
+use crate::error::NcmError;
+use crate::util::config::WEB_REFERER;
+use http::header::{HeaderMap, HeaderValue, REFERER, USER_AGENT};
+use serde_json::Value;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::mpsc;
@@ -7,7 +13,7 @@ use std::time::Duration;
 #[compio::test]
 async fn api_network_deadline_covers_headers_and_body() {
     let timeout = Duration::from_millis(200);
-    for send_headers in [false, true] {
+    for (direct, send_headers) in [(false, false), (false, true), (true, false), (true, true)] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (release, wait_for_release) = mpsc::channel();
@@ -23,7 +29,11 @@ async fn api_network_deadline_covers_headers_and_body() {
                 assert_ne!(count, 0);
                 request.extend_from_slice(&buffer[..count]);
             }
-            assert!(request.starts_with(b"POST /api/deadline HTTP/1.1\r\n"));
+            if direct {
+                assert!(request.starts_with(b"GET /api/music/audio/match?"));
+            } else {
+                assert!(request.starts_with(b"POST /api/deadline HTTP/1.1\r\n"));
+            }
             if send_headers {
                 socket
                     .write_all(
@@ -37,18 +47,22 @@ async fn api_network_deadline_covers_headers_and_body() {
         let http = cyper::Client::builder().no_proxy().build().unwrap();
         let mut api = ApiClient::new(None, http);
         api.set_timeout(timeout);
-        let result = compio::time::timeout(
-            Duration::from_secs(1),
-            api.request(
-                "/api/deadline",
-                serde_json::json!({}),
-                RequestOption {
-                    crypto: CryptoType::Api,
-                    domain: Some(format!("http://{address}")),
-                    ..RequestOption::default()
-                },
-            ),
-        )
+        api.test_origin = Some(format!("http://{address}"));
+        let result = compio::time::timeout(Duration::from_secs(1), async {
+            if direct {
+                api.audio_match(&crate::Query::new()).await
+            } else {
+                api.request(
+                    "/api/deadline",
+                    serde_json::json!({}),
+                    RequestOption {
+                        crypto: CryptoType::Api,
+                        ..RequestOption::default()
+                    },
+                )
+                .await
+            }
+        })
         .await;
         let _ = release.send(());
         server.await.unwrap();
@@ -68,6 +82,22 @@ fn successful_response_preserves_status_body_and_cookies() {
     assert_eq!(response.status, 200);
     assert_eq!(response.body, body);
     assert_eq!(response.cookie, cookies);
+}
+
+#[test]
+fn business_code_does_not_confuse_normalized_responses_with_success() {
+    for (value, expected) in [
+        (serde_json::json!(200), Some(200)),
+        (serde_json::json!("200"), Some(200)),
+        (serde_json::json!("801"), Some(801)),
+        (serde_json::json!(502), Some(502)),
+        (serde_json::json!("502"), Some(502)),
+        (serde_json::json!("pending"), None),
+    ] {
+        let response = response_from_body(200, serde_json::json!({"code":value}), vec![]).unwrap();
+        assert_eq!(response.business_code(), expected);
+        assert_eq!(response.require_success().is_ok(), expected == Some(200));
+    }
 }
 
 #[test]
@@ -387,4 +417,22 @@ async fn response_started_before_logout_does_not_restore_session() {
     server.await.unwrap();
 
     assert_eq!(api.cookie(), None);
+}
+
+#[compio::test]
+async fn direct_failure_is_not_a_successful_empty_result() {
+    for audio in [true, false] {
+        let (api, server) = crate::test_http::serve(vec![("503 Unavailable", "", "{}")]);
+        let query = crate::Query::new().param("id", "12");
+        let result = if audio {
+            api.audio_match(&query).await
+        } else {
+            api.related_playlist(&query).await
+        };
+        assert!(matches!(result, Err(NcmError::Api { code: 503, .. })));
+        let requests = server.join().unwrap();
+        let req = requests[0].to_lowercase();
+        assert!(req.contains("user-agent:"));
+        assert!(req.contains("referer: https://music.163.com/"));
+    }
 }

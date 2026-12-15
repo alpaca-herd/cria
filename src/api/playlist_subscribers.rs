@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn playlist_subscribers(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "id": query.get_or("id", "0"),
-            "limit": query.get_or("limit", "20").parse::<i64>().unwrap_or(20),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 20),
+            "offset": query.get_i64("offset", 0)
         });
         self.request(
             "/api/playlist/subscribers",

@@ -10,9 +10,9 @@ impl ApiClient {
     /// 对应 /video/category/list
     pub async fn video_category_list(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "offset": query.get_i64("offset", 0),
             "total": "true",
-            "limit": query.get_or("limit", "99").parse::<i64>().unwrap_or(99)
+            "limit": query.get_i64("limit", 99)
         });
         self.request(
             "/api/cloudvideo/category/list",

@@ -1,23 +1,20 @@
 use super::Query;
 use crate::error::Result;
-/// 新版单曲搜索（分页）
-///
-/// 对应 Node.js `module/search_song_list_page.js`（api-enhanced HEAD `75bf2e5`），
-/// 显式使用 weapi 加密。
-///
-/// Query 参数：
-/// - `keyword`：搜索关键词，空串视为未提供；
-/// - `keywords`：`keyword` 未提供时的回退关键词；
-/// - `limit`：返回条数，缺省 `30`；
-/// - `offset`：偏移量，缺省 `0`；
-/// - `scene`：搜索场景，空串或缺省时为 `"normal"`。
 use crate::request::{ApiClient, ApiResponse, CryptoType};
 use serde_json::json;
 
 impl ApiClient {
     /// 新版单曲搜索（分页）
     ///
-    /// 对应 `/api/search/song/list/page`。
+    /// 对应 Node.js `module/search_song_list_page.js`（MFC 参考版本 `faff6571`），
+    /// 显式使用 weapi 加密。
+    ///
+    /// Query 参数：
+    /// - `keyword`：搜索关键词，空串视为未提供；
+    /// - `keywords`：`keyword` 未提供时的回退关键词；
+    /// - `limit`：返回条数，缺省 `30`；
+    /// - `offset`：偏移量，缺省 `0`；
+    /// - `scene`：搜索场景，空串或缺省时为 `"normal"`。
     pub async fn search_song_list_page(&self, query: &Query) -> Result<ApiResponse> {
         let keyword = query
             .get("keyword")

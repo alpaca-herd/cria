@@ -15,7 +15,7 @@ impl ApiClient {
                 "startTime": start_time,
                 "endTime": end_time,
                 "type": 1,
-                "limit": query.get_or("limit", "60").parse::<i64>().unwrap_or(60)
+                "limit": query.get_i64("limit", 60)
             });
         }
         self.request(

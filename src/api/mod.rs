@@ -1,8 +1,11 @@
+use crate::error::{NcmError, Result};
 /// API 模块 - 对应 Node.js 版本的 module/ 目录
 ///
 /// 每个 API 接口拆分为独立文件，通过 `impl ApiClient` 扩展方法
 /// 所有方法统一使用 `Query` 对象传参
 use crate::request::{CryptoType, RequestOption};
+use crate::util::config::RESOURCE_TYPE_MAP;
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 // ---- 歌曲相关 ----
@@ -80,6 +83,7 @@ mod playlist_subscribers;
 mod playlist_tags_update;
 mod playlist_track_add;
 mod playlist_track_all;
+pub use playlist_track_all::PlaylistSnapshot;
 mod playlist_track_delete;
 mod playlist_tracks;
 mod playlist_update;
@@ -615,15 +619,75 @@ impl Query {
         }
     }
 
-    /// 获取 bool 参数（接受 "true"/"false"/"1"/"0"）
-    ///
-    /// 替代 `query.get_or("like", "true") == "true"` 模式
+    /// 获取 bool 参数（接受 "true"/"false"/"1"/"0"），缺失或无效时返回默认值。
     pub fn get_bool(&self, key: &str, default: bool) -> bool {
-        match self.params.get(key).map(|s| s.as_str()) {
-            Some("true") | Some("1") => true,
-            Some("false") | Some("0") => false,
-            _ => default,
+        self.get(key).and_then(Self::parse_bool).unwrap_or(default)
+    }
+
+    fn parse_bool(value: &str) -> Option<bool> {
+        match value {
+            "true" | "1" => Some(true),
+            "false" | "0" => Some(false),
+            _ => None,
         }
+    }
+
+    // 与公开的容错读取不同，只有省略参数才使用默认值。
+    fn strict_bool(&self, key: &str, default: bool) -> Result<bool> {
+        let Some(value) = self.get(key) else {
+            return Ok(default);
+        };
+        Self::parse_bool(value)
+            .ok_or_else(|| NcmError::InvalidParam(format!("{key} 必须为 true、1、false 或 0")))
+    }
+
+    // 写操作必须显式选择方向，不能把缺失或未知值当作取消。
+    fn toggle(&self) -> Result<bool> {
+        match self.get("t") {
+            Some("1") => Ok(true),
+            Some("0") => Ok(false),
+            _ => Err(NcmError::InvalidParam("t 必须为 1 或 0".into())),
+        }
+    }
+
+    fn subscription_action(&self) -> Result<&'static str> {
+        Ok(if self.toggle()? { "sub" } else { "unsub" })
+    }
+
+    fn resource_prefix(&self) -> Option<&'static str> {
+        RESOURCE_TYPE_MAP
+            .get(self.get("type").unwrap_or("0"))
+            .copied()
+    }
+
+    fn resource_thread(&self, id: &str) -> Result<String> {
+        let prefix = self
+            .resource_prefix()
+            .ok_or_else(|| NcmError::InvalidParam("不支持的资源类型".into()))?;
+        Ok(format!("{prefix}{id}"))
+    }
+
+    // 独立的发送、回复、删除接口要求 type 和 id，动态也按前缀拼接。
+    fn required_comment_thread(&self) -> Result<String> {
+        match (self.get("type"), self.get("id")) {
+            (Some(kind), Some(id)) if !kind.is_empty() && !id.is_empty() => {
+                self.resource_thread(id)
+            }
+            _ => Err(NcmError::InvalidParam("参数不足".into())),
+        }
+    }
+
+    // 仅复合评论、资源点赞和评论点赞接口对动态使用完整的 threadId。
+    fn action_thread(&self) -> Result<Cow<'_, str>> {
+        if self.get("type") == Some("6") {
+            return self
+                .get("threadId")
+                .filter(|id| !id.trim().is_empty())
+                .map(Cow::Borrowed)
+                .ok_or_else(|| NcmError::InvalidParam("动态必须提供 threadId".into()));
+        }
+        self.resource_thread(self.get("id").unwrap_or("0"))
+            .map(Cow::Owned)
     }
 
     /// 构造 RequestOption
@@ -641,3 +705,6 @@ impl Query {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

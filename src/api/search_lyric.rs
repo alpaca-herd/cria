@@ -1,24 +1,21 @@
 use super::Query;
 use crate::error::Result;
-/// 按歌词搜索
-///
-/// 对应 Node.js `module/search_lyric.js`（api-enhanced HEAD `75bf2e5`），
-/// 显式使用 weapi 加密。
-///
-/// Query 参数：
-/// - `keyword`：搜索关键词，空串视为未提供；
-/// - `keywords`：`keyword` 未提供时的回退关键词；
-/// - `limit`：返回条数，缺省 `30`；
-/// - `offset`：偏移量，缺省 `0`。
-///
-/// 关键词最终缺省为空串。
 use crate::request::{ApiClient, ApiResponse, CryptoType};
 use serde_json::json;
 
 impl ApiClient {
     /// 按歌词搜索
     ///
-    /// 对应 `/api/search/resource/lyric`。
+    /// 对应 Node.js `module/search_lyric.js`（MFC 参考版本 `faff6571`），
+    /// 显式使用 weapi 加密。
+    ///
+    /// Query 参数：
+    /// - `keyword`：搜索关键词，空串视为未提供；
+    /// - `keywords`：`keyword` 未提供时的回退关键词；
+    /// - `limit`：返回条数，缺省 `30`；
+    /// - `offset`：偏移量，缺省 `0`。
+    ///
+    /// 关键词最终缺省为空串。
     pub async fn search_lyric(&self, query: &Query) -> Result<ApiResponse> {
         let keyword = query
             .get("keyword")

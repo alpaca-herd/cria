@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /topic/sublist
     pub async fn topic_sublist(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "50").parse::<i64>().unwrap_or(50),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "limit": query.get_i64("limit", 50),
+            "offset": query.get_i64("offset", 0),
             "total": true
         });
         self.request(

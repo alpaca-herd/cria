@@ -10,7 +10,7 @@ impl ApiClient {
     /// 邮箱登录
     /// 对应 /login
     ///
-    /// 注意: Node.js 版本会对密码做 MD5 处理，Rust 版本需要传入 md5_password 或预先 MD5 后的 password
+    /// 传入原始 password 或已经计算好的 md5_password，后者优先。
     pub async fn login(&self, query: &Query) -> Result<ApiResponse> {
         let password = if let Some(md5_pw) = query.get("md5_password") {
             md5_pw.to_string()
@@ -28,7 +28,7 @@ impl ApiClient {
         let mut result = self
             .request("/api/w/login", data, query.to_option(CryptoType::default()))
             .await?;
-        if result.body.get("code").and_then(|v| v.as_i64()) == Some(502) {
+        if result.business_code() == Some(502) {
             result.status = 200;
             result.body = json!({
                 "msg": "账号或密码错误",

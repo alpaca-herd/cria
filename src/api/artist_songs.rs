@@ -14,8 +14,8 @@ impl ApiClient {
             "private_cloud": "true",
             "work_type": 1,
             "order": query.get_or("order", "hot"),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
-            "limit": query.get_or("limit", "100").parse::<i64>().unwrap_or(100)
+            "offset": query.get_i64("offset", 0),
+            "limit": query.get_i64("limit", 100)
         });
         self.request(
             "/api/v1/artist/songs",

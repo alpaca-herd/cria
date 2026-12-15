@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn video_group(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "groupId": query.get_or("id", "0"),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "offset": query.get_i64("offset", 0),
             "need_preview_url": "true",
             "total": true
         });

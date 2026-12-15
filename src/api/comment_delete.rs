@@ -20,22 +20,14 @@ impl ApiClient {
     ///
     /// 对应 POST /api/resource/comments/delete
     pub async fn comment_delete(&self, query: &Query) -> Result<ApiResponse> {
-        let Some(resource_type) = query.get("type").filter(|value| !value.is_empty()) else {
-            return Err(NcmError::InvalidParam("参数不足".to_string()));
-        };
-        let Some(id) = query.get("id").filter(|value| !value.is_empty()) else {
-            return Err(NcmError::InvalidParam("参数不足".to_string()));
-        };
+        let thread_id = query.required_comment_thread()?;
         let Some(cid) = query.get("cid").filter(|value| !value.is_empty()) else {
             return Err(NcmError::InvalidParam("参数不足".to_string()));
-        };
-        let Some(prefix) = crate::util::config::RESOURCE_TYPE_MAP.get(resource_type) else {
-            return Err(NcmError::InvalidParam("不支持的资源类型".to_string()));
         };
 
         let data = json!({
             "commentId": cid,
-            "threadId": format!("{prefix}{id}"),
+            "threadId": thread_id,
         });
         self.request(
             "/api/resource/comments/delete",

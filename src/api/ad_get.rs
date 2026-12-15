@@ -30,21 +30,22 @@ impl ApiClient {
         });
         let mut option = query.to_option(CryptoType::Xeapi);
         option.check_token = true;
-        let res = self.request("/api/ad/get", data, option).await?;
-
-        let raw = &res.body;
-        let ads = truthy_owned(raw.get("ads")).unwrap_or(Value::Null);
-        let message = truthy_owned(raw.get("message")).unwrap_or(Value::Null);
-        let req_id = extract_req_id(&ads);
-
+        let mut raw = self.request("/api/ad/get", data, option).await?.body;
+        let req_id = raw
+            .get("ads")
+            .map(extract_req_id)
+            .unwrap_or_else(|| Value::String(String::new()));
+        let mut body = json!({"code": 200, "extra": { "reqId": req_id }});
+        for key in ["ads", "message"] {
+            body[key] = raw
+                .get_mut(key)
+                .filter(|value| js_truthy(value))
+                .map(Value::take)
+                .unwrap_or_default();
+        }
         Ok(ApiResponse {
             status: 200,
-            body: json!({
-                "code": 200,
-                "ads": ads,
-                "message": message,
-                "extra": { "reqId": req_id },
-            }),
+            body,
             cookie: vec![],
         })
     }
@@ -65,10 +66,23 @@ fn truthy_owned(value: Option<&Value>) -> Option<Value> {
     value.filter(|value| js_truthy(value)).cloned()
 }
 
-/// 对应上游 `Object.values(ads)[0]`：对象取第一个值，数组取首元素。
+/// JS 按数值升序枚举规范数组下标（0..=2^32-2），再按插入顺序枚举其他键。
+/// `min_by_key` 在同值时保留首项；u32::MAX 本身不是数组下标。
+fn property_rank(key: &str) -> u32 {
+    match key.as_bytes() {
+        b"0" => 0,
+        [b'1'..=b'9', ..] => key.parse().unwrap_or(u32::MAX),
+        _ => u32::MAX,
+    }
+}
+
+/// 对应上游 `Object.values(ads)[0]`，不排序或复制整个广告列表。
 fn first_ad(ads: &Value) -> Option<&Value> {
     match ads {
-        Value::Object(map) => map.values().next(),
+        Value::Object(map) => map
+            .iter()
+            .min_by_key(|(key, _)| property_rank(key))
+            .map(|(_, ad)| ad),
         Value::Array(items) => items.first(),
         _ => None,
     }
@@ -109,3 +123,6 @@ fn extract_req_id(ads: &Value) -> Value {
     }
     Value::String(String::new())
 }
+
+#[cfg(test)]
+mod tests;

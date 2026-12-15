@@ -273,7 +273,7 @@ fn xeapi_encrypt_s(dynamic_key: &[u8], public_key: &XeapiPublicKey, os: &str) ->
 
 /// 上游 buildXeapiPlaintext：表单体放 content，固定追加 e_r=true
 fn xeapi_plaintext(data: &serde_json::Value) -> Result<String> {
-    let pairs: Vec<(&str, String)> = data
+    let mut pairs: Vec<(&str, String)> = data
         .as_object()
         .into_iter()
         .flatten()
@@ -286,6 +286,8 @@ fn xeapi_plaintext(data: &serde_json::Value) -> Result<String> {
             (key.as_str(), value)
         })
         .collect();
+    // The wire format must stay deterministic regardless of serde_json's map feature.
+    pairs.sort_unstable_by_key(|(key, _)| *key);
     let content =
         serde_urlencoded::to_string(&pairs).map_err(|error| NcmError::Crypto(error.to_string()))?;
     let mut fields = serde_json::Map::new();

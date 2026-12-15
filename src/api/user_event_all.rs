@@ -32,8 +32,12 @@ impl ApiClient {
     ///
     /// 对应 POST /api/event/get/{uid}
     pub async fn user_event_all(&self, query: &Query) -> Result<ApiResponse> {
-        let account = self.user_account(query).await?;
-        let mut cookies = account.cookie.clone();
+        let operation = self.operation(query);
+        let account = operation.user_account(query).await?;
+        if account.status != 200 || account.business_code().is_some_and(|code| code != 200) {
+            return Ok(account.into_failed_step());
+        }
+        let mut cookies = account.cookie;
 
         let uid = account
             .body
@@ -85,19 +89,11 @@ impl ApiClient {
                 },
             );
 
-            let mut page = self.user_event(&page_query).await?;
+            let mut page = operation.user_event(&page_query).await?;
             cookies.append(&mut page.cookie);
-            let code = page.body.get("code").and_then(|code| {
-                code.as_i64()
-                    .or_else(|| code.as_str().and_then(|text| text.parse().ok()))
-            });
-            if page.status != 200 || code != Some(200) {
-                // 请求层会把部分业务错误码归一为 200；分页不能把这些回包当作成功。
-                if page.status == 200 {
-                    page.status = code.filter(|code| (400..600).contains(code)).unwrap_or(502);
-                }
+            if page.status != 200 || page.business_code() != Some(200) {
                 page.cookie = cookies;
-                return Ok(page);
+                return Ok(page.into_failed_step());
             }
 
             if page_count == 1 {

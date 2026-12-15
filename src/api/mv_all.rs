@@ -16,9 +16,9 @@ impl ApiClient {
         });
         let data = json!({
             "tags": serde_json::to_string(&tags).unwrap_or_default(),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "offset": query.get_i64("offset", 0),
             "total": "true",
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30)
+            "limit": query.get_i64("limit", 30)
         });
         self.request("/api/mv/all", data, query.to_option(CryptoType::default()))
             .await

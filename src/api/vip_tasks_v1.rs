@@ -7,7 +7,7 @@ use serde_json::json;
 
 impl ApiClient {
     /// 获取会员任务；传入 id 时获取指定用户的会员任务
-    /// 对应 /vip/task/v1
+    /// 对应 /vip/tasks/v1。未指定 id 时省略 userId，不发送字面量 undefined。
     pub async fn vip_tasks_v1(&self, query: &Query) -> Result<ApiResponse> {
         let mut data = json!({
             "taskType": "app_vip_task_center"
