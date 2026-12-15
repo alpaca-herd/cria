@@ -53,10 +53,13 @@ impl ApiClient {
             option.cookie_overrides = vec![("os", "osx")];
             option
         };
-        let startplay = self
+        let operation = self.operation(query);
+        let startplay = operation
             .request("/api/feedback/weblog", startplay, option())
             .await?;
-        let play = self.request("/api/feedback/weblog", play, option()).await?;
+        let play = operation
+            .request("/api/feedback/weblog", play, option())
+            .await?;
 
         let mut cookie = startplay.cookie;
         cookie.extend(play.cookie);

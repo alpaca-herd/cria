@@ -26,6 +26,8 @@ impl ApiClient {
         request: cyper::RequestBuilder,
         timeout: Duration,
     ) -> Result<http::Response<Bytes>> {
+        // 前置异步步骤后、每个 NOS 请求或上传分块发送前也检查，不能跨账号推进。
+        self.shared.ensure_current(self.operation_epoch)?;
         #[cfg(test)]
         let request = crate::test_http::route(request.build(), self.test_origin.as_deref());
         #[cfg(not(test))]

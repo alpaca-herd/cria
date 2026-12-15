@@ -61,7 +61,8 @@ impl ApiClient {
         image_data: Vec<u8>,
         image_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
-        self.upload_image(query, image_name, image_data, image_mimetype)
+        self.operation(query)
+            .upload_image(query, image_name, image_data, image_mimetype)
             .await
     }
 
@@ -76,11 +77,14 @@ impl ApiClient {
         cover_data: Vec<u8>,
         cover_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
+        let operation = self.operation(query);
         let voice = Voice::new(query, file_name, file_data, file_mimetype)?;
-        let cover = self
+        let cover = operation
             .upload_voice_cover(query, cover_name, cover_data, cover_mimetype)
             .await?;
-        self.submit_voice(query, voice, &cover.body["imgId"]).await
+        operation
+            .submit_voice(query, voice, &cover.body["imgId"])
+            .await
     }
 
     /// 上传音频，对应 Node.js module/voice_upload.js。
@@ -94,9 +98,10 @@ impl ApiClient {
         file_data: Vec<u8>,
         file_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
+        let operation = self.operation(query);
         let voice = Voice::new(query, file_name, file_data, file_mimetype)?;
         let cover = required(query, "coverImgId")?;
-        self.submit_voice(query, voice, &json!(cover)).await
+        operation.submit_voice(query, voice, &json!(cover)).await
     }
 
     async fn submit_voice(

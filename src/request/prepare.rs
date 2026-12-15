@@ -47,7 +47,9 @@ impl ApiClient {
         if options.crypto == CryptoType::Eapi && !ENCRYPT {
             options.crypto = CryptoType::Api;
         }
-        let (mut cookie_map, scope) = self.shared.begin(&options, &self.device_id);
+        let (mut cookie_map, scope) =
+            self.shared
+                .begin(&options, &self.device_id, self.operation_epoch)?;
         let crypto_type = options.crypto;
         // weapi 下面会换成自己的 Referer；其余加密方式沿用网页端 Referer。
         headers.insert(REFERER, HeaderValue::from_static(WEB_REFERER));

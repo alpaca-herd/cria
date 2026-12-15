@@ -1,6 +1,7 @@
 //! Cookie、设备注册和服务端会话的生命周期。同步锁只保护快照与提交。
 use super::{CryptoType, RequestOption};
 use crate::crypto::XeapiPublicKey;
+use crate::error::{NcmError, Result};
 use crate::util::cookie::{CookieJar, cookie_to_json};
 use crate::util::device::random_hex;
 use async_lock::OnceCell;
@@ -111,9 +112,26 @@ impl State {
     }
 }
 
+fn session_changed() -> NcmError {
+    NcmError::Unknown("登录状态已变化，已停止本次操作".into())
+}
+
 impl SharedState {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.0.lock().unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub fn epoch(&self) -> u64 {
+        self.lock().jar.epoch()
+    }
+
+    pub fn ensure_current(&self, epoch: Option<u64>) -> Result<()> {
+        if let Some(epoch) = epoch
+            && self.epoch() != epoch
+        {
+            return Err(session_changed());
+        }
+        Ok(())
     }
 
     pub fn replace(&self, cookie: &str) {
@@ -137,8 +155,14 @@ impl SharedState {
         &self,
         options: &RequestOption,
         device: &str,
-    ) -> (HashMap<String, String>, RequestScope) {
+        expected_epoch: Option<u64>,
+    ) -> Result<(HashMap<String, String>, RequestScope)> {
         let mut state = options.cookie.is_none().then(|| self.lock());
+        if let (Some(state), Some(epoch)) = (&state, expected_epoch)
+            && state.jar.epoch() != epoch
+        {
+            return Err(session_changed());
+        }
         let mut cookies = match &state {
             Some(state) => state.jar.snapshot(),
             None => cookie_to_json(options.cookie.as_deref().unwrap_or_default()),
@@ -169,7 +193,7 @@ impl SharedState {
             .as_ref()
             .and_then(|_| state.as_ref()?.session.clone());
         let epoch = state.as_ref().map(|s| s.jar.epoch());
-        (
+        Ok((
             cookies,
             RequestScope {
                 epoch,
@@ -178,7 +202,7 @@ impl SharedState {
                 device_generation: state.as_ref().map_or(0, |s| s.device_generation),
                 session,
             },
-        )
+        ))
     }
 
     pub fn commit(

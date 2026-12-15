@@ -23,11 +23,13 @@ impl ApiClient {
         image_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
         let id = required(query, "id")?;
-        let mut picture = self
+        let operation = self.operation(query);
+        let mut picture = operation
             .upload_image(query, image_name, image_data, image_mimetype)
             .await?;
         let mut update = checked(
-            self.set_playlist_cover(query, id, &picture.body["imgId"])
+            operation
+                .set_playlist_cover(query, id, &picture.body["imgId"])
                 .await,
             "歌单封面更新失败",
         )?;

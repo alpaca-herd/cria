@@ -21,6 +21,13 @@ pub(crate) fn route(mut request: cyper::Request, origin: Option<&str>) -> cyper:
 pub(crate) fn serve(
     responses: Vec<(&'static str, &'static str, &'static str)>,
 ) -> (ApiClient, JoinHandle<Vec<String>>) {
+    serve_with(responses, |_| {})
+}
+
+pub(crate) fn serve_with(
+    responses: Vec<(&'static str, &'static str, &'static str)>,
+    mut before_reply: impl FnMut(usize) + Send + 'static,
+) -> (ApiClient, JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let mut api = ApiClient::new(None, cyper::Client::builder().no_proxy().build().unwrap());
     api.test_origin = Some(format!("http://{}", listener.local_addr().unwrap()));
@@ -65,6 +72,7 @@ pub(crate) fn serve(
                 }
             }
             std::io::copy(&mut reader.take(length), &mut std::io::sink()).unwrap();
+            before_reply(requests.len());
             requests.push(head);
             write!(
                 stream,

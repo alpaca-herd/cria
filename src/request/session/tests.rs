@@ -18,7 +18,7 @@ fn xeapi() -> RequestOption {
 fn stale_device_and_account_results_cannot_restore_previous_session() {
     let shared = SharedState::default();
     shared.replace("owner=old");
-    let (original, old) = shared.begin(&xeapi(), "a");
+    let (original, old) = shared.begin(&xeapi(), "a", None).unwrap();
     shared.replace("owner=new");
     shared.commit(
         &old,
@@ -26,25 +26,25 @@ fn stale_device_and_account_results_cannot_restore_previous_session() {
         &["owner=stale".into()],
         Some(("previous".into(), "key".into())),
     );
-    let (current, fresh) = shared.begin(&xeapi(), "a");
+    let (current, fresh) = shared.begin(&xeapi(), "a", None).unwrap();
     assert_eq!(original["owner"], "old");
     assert_eq!(current["owner"], "new");
     assert_eq!(fresh.session(), None);
     shared.commit(&fresh, 200, &[], Some(("current".into(), "key".into())));
     assert_eq!(
-        shared.begin(&xeapi(), "a").1.session(),
+        shared.begin(&xeapi(), "a", None).unwrap().1.session(),
         Some(("current", "key"))
     );
-    let (_, other) = shared.begin(&xeapi(), "b");
+    let (_, other) = shared.begin(&xeapi(), "b", None).unwrap();
     assert_eq!(other.session(), None);
     shared.commit(&fresh, 200, &[], Some(("late".into(), "key".into())));
-    assert_eq!(shared.begin(&xeapi(), "b").1.session(), None);
+    assert_eq!(shared.begin(&xeapi(), "b", None).unwrap().1.session(), None);
 }
 
 #[test]
 fn explicit_cookie_does_not_consume_or_replace_a_shared_session() {
     let shared = SharedState::default();
-    let (_, initial) = shared.begin(&xeapi(), "a");
+    let (_, initial) = shared.begin(&xeapi(), "a", None).unwrap();
     shared.commit(
         &initial,
         200,
@@ -53,7 +53,7 @@ fn explicit_cookie_does_not_consume_or_replace_a_shared_session() {
     );
     let mut options = xeapi();
     options.cookie = Some("other=2".into());
-    let (map, temp) = shared.begin(&options, "a");
+    let (map, temp) = shared.begin(&options, "a", None).unwrap();
     assert!(!map.contains_key("a"));
     assert_eq!(temp.session(), None);
     shared.commit(
@@ -64,7 +64,7 @@ fn explicit_cookie_does_not_consume_or_replace_a_shared_session() {
     );
     assert_eq!(shared.cookie().as_deref(), Some("a=1"));
     assert_eq!(
-        shared.begin(&xeapi(), "a").1.session(),
+        shared.begin(&xeapi(), "a", None).unwrap().1.session(),
         Some(("client", "key"))
     );
 }
@@ -81,8 +81,20 @@ fn key() -> XeapiPublicKey {
 async fn concurrent_first_use_shares_registration_and_recovers_after_failure_or_cancel() {
     let (client, _) = crate::test_http::serve(vec![]);
     let clone = client.clone();
-    let first = client.shared.begin(&xeapi(), "a").1.registration.unwrap();
-    let second = clone.shared.begin(&xeapi(), "a").1.registration.unwrap();
+    let first = client
+        .shared
+        .begin(&xeapi(), "a", None)
+        .unwrap()
+        .1
+        .registration
+        .unwrap();
+    let second = clone
+        .shared
+        .begin(&xeapi(), "a", None)
+        .unwrap()
+        .1
+        .registration
+        .unwrap();
     assert!(Arc::ptr_eq(&first, &second));
     let failure = first.key.get_or_try_init(|| async { Err("failed") }).await;
     assert_eq!(failure.unwrap_err(), "failed");
@@ -114,20 +126,20 @@ async fn concurrent_first_use_shares_registration_and_recovers_after_failure_or_
 #[test]
 fn registration_is_reused_without_reusing_a_private_or_previous_device_session() {
     let shared = SharedState::default();
-    let (_, a) = shared.begin(&xeapi(), "a");
+    let (_, a) = shared.begin(&xeapi(), "a", None).unwrap();
     shared.commit(&a, 200, &[], Some(("shared".into(), "k".into())));
     let private = RequestOption {
         cookie: Some("deviceId=a; owner=other".into()),
         ..xeapi()
     };
-    let (_, temp) = shared.begin(&private, "b");
+    let (_, temp) = shared.begin(&private, "b", None).unwrap();
     assert!(Arc::ptr_eq(
         a.registration.as_ref().unwrap(),
         temp.registration.as_ref().unwrap()
     ));
     assert!(temp.session().is_none());
-    let (_, b) = shared.begin(&xeapi(), "b");
-    let (_, next) = shared.begin(&xeapi(), "a");
+    let (_, b) = shared.begin(&xeapi(), "b", None).unwrap();
+    let (_, next) = shared.begin(&xeapi(), "a", None).unwrap();
     assert!(!Arc::ptr_eq(
         b.registration.as_ref().unwrap(),
         next.registration.as_ref().unwrap()
@@ -137,9 +149,18 @@ fn registration_is_reused_without_reusing_a_private_or_previous_device_session()
         next.registration.as_ref().unwrap()
     ));
     shared.commit(&a, 200, &[], Some(("late".into(), "k".into())));
-    assert!(shared.begin(&xeapi(), "a").1.session().is_none());
+    assert!(
+        shared
+            .begin(&xeapi(), "a", None)
+            .unwrap()
+            .1
+            .session()
+            .is_none()
+    );
     for n in 0..32 {
-        shared.begin(&xeapi(), &format!("device-{n}"));
+        shared
+            .begin(&xeapi(), &format!("device-{n}"), None)
+            .unwrap();
     }
     assert!(shared.lock().registrations.len() <= super::CACHED_DEVICES);
 }
@@ -153,7 +174,8 @@ async fn waiting_for_another_clones_registration_has_its_own_deadline() {
     waiter.set_timeout(deadline);
     let slot = owner
         .shared
-        .begin(&xeapi(), owner.device_id())
+        .begin(&xeapi(), owner.device_id(), None)
+        .unwrap()
         .1
         .registration
         .unwrap();

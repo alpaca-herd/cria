@@ -32,7 +32,8 @@ impl ApiClient {
     ///
     /// 对应 POST /api/event/get/{uid}
     pub async fn user_event_all(&self, query: &Query) -> Result<ApiResponse> {
-        let account = self.user_account(query).await?;
+        let operation = self.operation(query);
+        let account = operation.user_account(query).await?;
         if account.status != 200 || account.business_code().is_some_and(|code| code != 200) {
             return Ok(account.into_failed_step());
         }
@@ -88,7 +89,7 @@ impl ApiClient {
                 },
             );
 
-            let mut page = self.user_event(&page_query).await?;
+            let mut page = operation.user_event(&page_query).await?;
             cookies.append(&mut page.cookie);
             if page.status != 200 || page.business_code() != Some(200) {
                 page.cookie = cookies;

@@ -107,11 +107,22 @@ pub struct ApiClient {
     /// 单次 API 请求从发送到完整读取 body 的总 deadline
     timeout: Duration,
     shared: Arc<SharedState>,
+    operation_epoch: Option<u64>,
     #[cfg(test)]
     pub(crate) test_origin: Option<String>,
 }
 
 impl ApiClient {
+    /// 复合调用只绑定一次。每个阶段仍使用同一登录代次内最新的响应 Cookie。
+    pub(crate) fn operation(&self, query: &crate::Query) -> std::borrow::Cow<'_, Self> {
+        if self.operation_epoch.is_some() || query.cookie.is_some() {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut client = self.clone();
+        client.operation_epoch = Some(self.shared.epoch());
+        std::borrow::Cow::Owned(client)
+    }
+
     /// 默认请求 deadline，见 [`ApiClient::set_timeout`]。
     pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -124,6 +135,7 @@ impl ApiClient {
             device_id: generate_device_id(),
             timeout: Self::DEFAULT_TIMEOUT,
             shared: Arc::default(),
+            operation_epoch: None,
             #[cfg(test)]
             test_origin: None,
         };

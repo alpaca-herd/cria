@@ -7,8 +7,9 @@ impl ApiClient {
     /// 提交直传歌曲信息并发布，对应 Node.js module/cloud_upload_complete.js。
     /// 需要 `songId`、`resourceId`、`md5`、`filename`，发布使用信息提交返回的新 ID。
     pub async fn cloud_upload_complete(&self, query: &Query) -> Result<ApiResponse> {
-        let info = self.cloud_upload_complete_info(query).await;
-        let (mut info, mut published) = self.publish_cloud_info(query, info).await?;
+        let operation = self.operation(query);
+        let info = operation.cloud_upload_complete_info(query).await;
+        let (mut info, mut published) = operation.publish_cloud_info(query, info).await?;
         if let Value::Object(fields) = &mut published.body {
             fields
                 .entry("songId")

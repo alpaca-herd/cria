@@ -9,14 +9,15 @@ impl ApiClient {
     /// 黑胶乐签打卡
     /// 对应 /vip/sign
     pub async fn vip_sign(&self, query: &Query) -> Result<ApiResponse> {
-        let task_sign = self
+        let operation = self.operation(query);
+        let task_sign = operation
             .request(
                 "/api/vip-center-bff/task/sign",
                 json!({}),
                 query.to_option(CryptoType::Weapi),
             )
             .await?;
-        let checkin_detail = self
+        let checkin_detail = operation
             .request(
                 "/api/vipnewcenter/app/level/user/checkin/history/detail",
                 json!({

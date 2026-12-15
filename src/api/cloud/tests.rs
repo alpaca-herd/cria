@@ -245,3 +245,113 @@ async fn cloud_import_checks_only_when_needed_and_honors_refusal() {
         ]
     );
 }
+
+#[compio::test]
+async fn replacing_login_between_steps_stops_gateway_and_direct_writes() {
+    use crate::test_http::serve_with;
+    use std::sync::mpsc;
+    let import = r#"{"code":200,"data":[{"upload":0,"songId":22}]}"#;
+    let picture = r#"{"code":200,"result":{"objectKey":"cover.jpg","token":"local","docId":91}}"#;
+    for (index, replies) in [
+        vec![import],
+        vec![INFO],
+        vec![CHECK],
+        vec![CHECK, RESOURCE, GRANT, LBS],
+        vec![picture],
+        vec![picture, "{}"],
+        vec![picture, "{}"],
+        vec![CHECK, GRANT],
+        vec![import],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let pause = replies.len() - 1;
+        let mut script: Vec<_> = replies
+            .into_iter()
+            .map(|body| ("200 OK", "", body))
+            .collect();
+        let private = index == 8;
+        if private {
+            script.push(("200 OK", "", PUBLISH));
+        }
+        script.push(("200 OK", "", PUBLISH));
+        let (ready, received) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        let (client, server) = serve_with(script, move |n| {
+            if n == pause {
+                ready.send(()).unwrap();
+                gate.recv_timeout(std::time::Duration::from_secs(3))
+                    .unwrap();
+            }
+        });
+        client.set_cookie("owner=before");
+        let sibling = client.clone();
+        let changed = compio::runtime::spawn(async move {
+            compio::runtime::spawn_blocking(move || received.recv().unwrap())
+                .await
+                .unwrap();
+            sibling.clear_cookie();
+            sibling.set_cookie("owner=after");
+            release.send(()).unwrap();
+        });
+        let q = query()
+            .param("song", "test")
+            .param("bitrate", "320000")
+            .param("id", "23");
+        let result = match index {
+            0 => client.cloud_import(&q).await,
+            1 => {
+                client
+                    .cloud_upload_complete(&q.param("resourceId", "1").param("songId", "2"))
+                    .await
+            }
+            2 | 3 => client.cloud(&q, "x.mp3", vec![1, 2, 3], None).await,
+            4 => client.avatar_upload(&q, vec![1]).await,
+            5 => {
+                client
+                    .playlist_cover_update_with_image(&q, "p.jpg", vec![1], None)
+                    .await
+            }
+            6 => {
+                client
+                    .voice_upload_with_cover(
+                        &q.param("voiceListId", "1")
+                            .param("categoryId", "2")
+                            .param("secondCategoryId", "3")
+                            .param("description", "ok"),
+                        "v.mp3",
+                        vec![2],
+                        None,
+                        "p.jpg",
+                        vec![1],
+                        None,
+                    )
+                    .await
+            }
+            7 => client.cloud_upload_token(&q).await,
+            _ => client.cloud_import(&q.cookie("owner=private")).await,
+        };
+        changed.await.unwrap();
+        if private {
+            assert_eq!(result.unwrap().body["published"], true);
+        } else {
+            assert!(
+                matches!(result, Err(NcmError::Unknown(ref msg)) if msg.contains("登录状态已变化")),
+                "case {index}: {result:?}"
+            );
+        }
+        client
+            .cloud_publish(&Query::new().param("songId", "99"))
+            .await
+            .unwrap();
+        let calls = server.join().unwrap();
+        assert!(
+            calls
+                .last()
+                .unwrap()
+                .starts_with("POST /eapi/cloud/pub/v2 ")
+        );
+        assert_eq!(client.cookie_value("owner").as_deref(), Some("after"));
+    }
+}

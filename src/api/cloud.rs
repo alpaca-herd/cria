@@ -55,31 +55,34 @@ impl ApiClient {
         file_data: Vec<u8>,
         file_mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
+        let operation = self.operation(query);
         let mime = file_type(file_name, &file_data, file_mimetype, "audio/mpeg")?;
         let size = file_data.len() as u64;
         let md5 = hex::encode(Md5::digest(&file_data));
         let file = CloudFile::new(file_name, &md5)?;
         let mut check = checked(
-            self.check_cloud_file(query, &md5, size, "", "0").await,
+            operation.check_cloud_file(query, &md5, size, "", "0").await,
             "云盘上传检查失败",
         )?;
         let need_upload = needs_upload(&check)?;
 
         // 空 bucket 分配的是提交歌曲所需的资源 ID，不是实际传输使用的 NOS 凭据。
         let resource = checked(
-            self.allocate_cloud_file(query, &file, "", CryptoType::default())
+            operation
+                .allocate_cloud_file(query, &file, "", CryptoType::default())
                 .await,
             "云盘资源分配失败",
         )?;
         let resource_id = response_id(&resource.body["result"], "resourceId")?;
         if need_upload {
-            self.upload_cloud_bytes(query, &file, file_data, mime)
+            operation
+                .upload_cloud_bytes(query, &file, file_data, mime)
                 .await?;
         } else {
             drop(file_data);
         }
 
-        let info = self
+        let info = operation
             .send_cloud_info(
                 query,
                 file.md5,
@@ -89,7 +92,7 @@ impl ApiClient {
                 resource_id,
             )
             .await;
-        let (_, published) = self.publish_cloud_info(query, info).await?;
+        let (_, published) = operation.publish_cloud_info(query, info).await?;
         if let (Value::Object(fields), Value::Object(extra)) = (&mut check.body, published.body) {
             fields.extend(extra);
         }

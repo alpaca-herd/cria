@@ -15,15 +15,18 @@ impl ApiClient {
     pub async fn cloud_upload_token(&self, query: &Query) -> Result<ApiResponse> {
         let file = CloudFile::from_query(query)?;
         let size = file_size(query, "fileSize")?;
+        let operation = self.operation(query);
         let check = checked(
-            self.check_cloud_file(query, file.md5, size, "", "0").await,
+            operation
+                .check_cloud_file(query, file.md5, size, "", "0")
+                .await,
             "云盘上传检查失败",
         )?;
         let need_upload = needs_upload(&check)?;
-        let grant = self.cloud_storage_grant(query, &file).await?;
+        let grant = operation.cloud_storage_grant(query, &file).await?;
         let resource_id = response_id(&grant, "resourceId")?;
         let object = NosObject::parse(&grant)?;
-        let url = self.cloud_upload_url(object.key).await?;
+        let url = operation.cloud_upload_url(object.key).await?;
         Ok(ApiResponse {
             status: 200,
             body: json!({

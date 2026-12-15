@@ -25,12 +25,16 @@ impl ApiClient {
     /// 云盘导入歌曲，对应 Node.js module/cloud_import.js。
     /// 未传 `songId` 时先检查；已有检查结果时可显式传入 `songId` 直接执行导入步骤。
     pub async fn cloud_import(&self, query: &Query) -> Result<ApiResponse> {
+        let operation = self.operation(query);
         let song = required(query, "song")?;
         let song_id = if query.get("songId").is_some() {
             Value::from(required(query, "songId")?)
         } else {
             file_size(query, "fileSize")?;
-            let mut check = checked(self.cloud_import_check(query).await, "云盘导入检查失败")?;
+            let mut check = checked(
+                operation.cloud_import_check(query).await,
+                "云盘导入检查失败",
+            )?;
             let item = &check.body["data"][0];
             // 0 可以导入，1 已在云盘，2 不能导入。不能将未知状态当作允许写入。
             if let Some(state) = item.get("upload")
@@ -52,12 +56,13 @@ impl ApiClient {
             "fileName": format!("{song}.{file_type}")
         }]);
         checked(
-            self.request(
-                "/api/cloud/user/song/import",
-                json!({ "uploadType": 0, "songs": songs.to_string() }),
-                query.to_option(CryptoType::default()),
-            )
-            .await,
+            operation
+                .request(
+                    "/api/cloud/user/song/import",
+                    json!({ "uploadType": 0, "songs": songs.to_string() }),
+                    query.to_option(CryptoType::default()),
+                )
+                .await,
             "云盘歌曲导入失败",
         )
     }

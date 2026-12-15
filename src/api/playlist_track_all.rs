@@ -95,14 +95,15 @@ impl ApiClient {
             0 => 1000,
             limit => limit,
         };
-        let mut detail = self.playlist_detail(query).await?;
+        let operation = self.operation(query);
+        let mut detail = operation.playlist_detail(query).await?;
         if detail.status != 200 || detail.business_code() != Some(200) {
             return Ok(detail.into_failed_step());
         }
         // 一次性调用仅解析这一页，避免为完整歌单额外分配快照。
         let ids = parse_ids(window(track_ids(&detail)?, offset, limit))?;
         drop(detail.body);
-        let mut page = self.playlist_song_details(&ids, query).await?;
+        let mut page = operation.playlist_song_details(&ids, query).await?;
         if !detail.cookie.is_empty() {
             detail.cookie.append(&mut page.cookie);
             page.cookie = detail.cookie;
