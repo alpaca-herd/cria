@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /top/song
     pub async fn top_song(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "areaId": query.get_or("type", "0").parse::<i64>().unwrap_or(0),
+            "areaId": query.get_i64("type", 0),
             "total": true
         });
         self.request(

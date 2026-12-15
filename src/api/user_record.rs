@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn user_record(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "uid": query.get_or("uid", "0"),
-            "type": query.get_or("type", "0").parse::<i64>().unwrap_or(0)
+            "type": query.get_i64("type", 0)
         });
         self.request(
             "/api/v1/play/record",

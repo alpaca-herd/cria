@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /yunbei/rcmd/song/history
     pub async fn yunbei_rcmd_song_history(&self, query: &Query) -> Result<ApiResponse> {
         let page = json!({
-            "size": query.get_or("size", "20").parse::<i64>().unwrap_or(20),
+            "size": query.get_i64("size", 20),
             "cursor": query.get_or("cursor", "")
         });
         let data = json!({

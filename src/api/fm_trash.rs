@@ -12,7 +12,7 @@ impl ApiClient {
         let data = json!({
             "songId": query.get_or("id", "0"),
             "alg": "RT",
-            "time": query.get_or("time", "25").parse::<i64>().unwrap_or(25)
+            "time": query.get_i64("time", 25)
         });
         self.request(
             "/api/radio/trash/add",

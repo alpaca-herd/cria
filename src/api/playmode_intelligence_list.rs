@@ -15,7 +15,7 @@ impl ApiClient {
             "type": "fromPlayOne",
             "playlistId": query.get_or("pid", "0"),
             "startMusicId": query.get_or("sid", &id),
-            "count": query.get_or("count", "1").parse::<i64>().unwrap_or(1)
+            "count": query.get_i64("count", 1)
         });
         self.request(
             "/api/playmode/intelligence/list",

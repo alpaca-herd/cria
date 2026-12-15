@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /dj/personalize/recommend
     pub async fn dj_personalize_recommend(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "6").parse::<i64>().unwrap_or(6)
+            "limit": query.get_i64("limit", 6)
         });
         self.request(
             "/api/djradio/personalize/rcmd",

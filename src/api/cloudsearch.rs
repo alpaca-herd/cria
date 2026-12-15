@@ -11,9 +11,9 @@ impl ApiClient {
     pub async fn cloudsearch(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "s": query.get_or("keywords", ""),
-            "type": query.get_or("type", "1").parse::<i64>().unwrap_or(1),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "type": query.get_i64("type", 1),
+            "limit": query.get_i64("limit", 30),
+            "offset": query.get_i64("offset", 0),
             "total": true
         });
         self.request(

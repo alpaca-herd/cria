@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /hot/topic
     pub async fn hot_topic(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "20").parse::<i64>().unwrap_or(20),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 20),
+            "offset": query.get_i64("offset", 0)
         });
         self.request("/api/act/hot", data, query.to_option(CryptoType::Weapi))
             .await

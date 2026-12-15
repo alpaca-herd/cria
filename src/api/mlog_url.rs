@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn mlog_url(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "id": query.get_or("id", ""),
-            "resolution": query.get_or("res", "1080").parse::<i64>().unwrap_or(1080),
+            "resolution": query.get_i64("res", 1080),
             "type": 1
         });
         self.request(

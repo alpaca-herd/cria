@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn simi_song(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "songid": query.get_or("id", "0"),
-            "limit": query.get_or("limit", "50").parse::<i64>().unwrap_or(50),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 50),
+            "offset": query.get_i64("offset", 0)
         });
         self.request(
             "/api/v1/discovery/simiSong",

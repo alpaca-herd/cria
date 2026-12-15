@@ -12,7 +12,7 @@ impl ApiClient {
         let data = json!({
             "id": query.get_or("id", ""),
             "n": 100000,
-            "s": query.get_or("s", "8").parse::<i64>().unwrap_or(8)
+            "s": query.get_i64("s", 8)
         });
         self.request(
             "/api/playlist/detail/dynamic",

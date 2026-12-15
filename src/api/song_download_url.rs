@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn song_download_url(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "id": query.get_or("id", "0"),
-            "br": query.get_or("br", "999000").parse::<i64>().unwrap_or(999000)
+            "br": query.get_i64("br", 999000)
         });
         self.request(
             "/api/song/enhance/download/url",

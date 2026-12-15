@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn playlist_category_list(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "cat": query.get_or("cat", "全部"),
-            "limit": query.get_or("limit", "24").parse::<i64>().unwrap_or(24),
+            "limit": query.get_i64("limit", 24),
             "newStyle": true
         });
         self.request(

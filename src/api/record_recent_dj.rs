@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /record/recent/dj
     pub async fn record_recent_dj(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "100").parse::<i64>().unwrap_or(100)
+            "limit": query.get_i64("limit", 100)
         });
         self.request(
             "/api/play-record/djradio/list",

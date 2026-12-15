@@ -14,7 +14,7 @@ impl ApiClient {
             "reason": query.get_or("reason", "好歌献给你"),
             "scene": "",
             "fromUserId": -1,
-            "yunbeiNum": query.get_or("yunbeiNum", "10").parse::<i64>().unwrap_or(10)
+            "yunbeiNum": query.get_i64("yunbeiNum", 10)
         });
         self.request(
             "/api/yunbei/rcmd/song/submit",

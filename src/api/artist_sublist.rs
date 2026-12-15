@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /artist/sublist
     pub async fn artist_sublist(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "25").parse::<i64>().unwrap_or(25),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "limit": query.get_i64("limit", 25),
+            "offset": query.get_i64("offset", 0),
             "total": true
         });
         self.request(

@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /dj/today/perfered
     pub async fn dj_today_perfered(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "page": query.get_or("page", "0").parse::<i64>().unwrap_or(0)
+            "page": query.get_i64("page", 0)
         });
         self.request(
             "/api/djradio/home/today/perfered",

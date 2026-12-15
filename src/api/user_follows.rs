@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /user/follows
     pub async fn user_follows(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
+            "offset": query.get_i64("offset", 0),
+            "limit": query.get_i64("limit", 30),
             "order": true
         });
         self.request(

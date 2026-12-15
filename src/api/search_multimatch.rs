@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /search/multimatch
     pub async fn search_multimatch(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "type": query.get_or("type", "1").parse::<i64>().unwrap_or(1),
+            "type": query.get_i64("type", 1),
             "s": query.get_or("keywords", "")
         });
         self.request(

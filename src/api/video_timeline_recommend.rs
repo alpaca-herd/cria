@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /video/timeline/recommend
     pub async fn video_timeline_recommend(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "offset": query.get_i64("offset", 0),
             "filterLives": "[]",
             "withProgramInfo": "true",
             "needUrl": "1",
