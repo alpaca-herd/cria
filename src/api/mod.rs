@@ -83,6 +83,7 @@ mod playlist_subscribers;
 mod playlist_tags_update;
 mod playlist_track_add;
 mod playlist_track_all;
+pub use playlist_track_all::PlaylistSnapshot;
 mod playlist_track_delete;
 mod playlist_tracks;
 mod playlist_update;

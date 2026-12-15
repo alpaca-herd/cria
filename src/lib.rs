@@ -16,6 +16,6 @@ pub mod util;
 #[cfg(test)]
 mod test_http;
 
-pub use api::Query;
+pub use api::{PlaylistSnapshot, Query};
 pub use error::NcmError;
 pub use request::{ApiClient, ApiResponse, CryptoType, RequestOption};
