@@ -13,6 +13,30 @@ public API. `CHANGELOG_zh.md` carries the same entries in Simplified Chinese.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+**Upgrading from 0.1.1:** Pass the required action explicitly for writes. For `like` and `asc`, use `true`, `false`, `1` or `0` instead of an empty string. Check the business code rather than relying on the compatibility `status` alone.
+
+### Added
+
+- Read numeric and string business codes with `ApiResponse::business_code()` and `business_code_in()`. Use `require_success()` for steps that require explicit success.
+- `PlaylistSnapshot` and `playlist_tracks_page` let callers page through one ordered set of playlist IDs.
+- Cloud upload, upload URL lookup, completion and publication, checked cloud import and playlist cover updates from image bytes now complement individual upload steps.
+
+### Changed
+
+- CRIA remains independently maintained and now uses [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) as its primary reference for endpoint behavior.
+- `like` on `like` and `asc` on `dj_program` accept only `true` / `1` and `false` / `0`. Missing required actions and invalid playlist imports return `InvalidParam` before sending requests.
+- Clients share device registration keys, not login sessions, with private-cookie requests. Each caller has its own registration deadline. Switching accounts stops subsequent steps in shared-session operations. Direct HTTP calls and upload parts respect the per-request timeout.
+- Uploads check reported byte counts and accept UTF-8 BOMs in multipart XML. Related playlists respect the response charset. Playlist import validates absolute links before encoding, including IPv6 hosts. Music availability uses the same code parser for nested results.
+
+### Fixed
+
+- Out-of-range playlist offsets no longer panic. Activity aggregation preserves account failures. Likes on activity comments use the full `threadId`.
+- `check_music` adds availability information without discarding the original data. `song_url` follows the input ID order. Playlist import supplies default names and encodes URIs.
+- Uploads stop after failed steps and preserve file names containing multiple dots.
+- `ad_get` selects the first ad in JavaScript property order rather than lexicographic key order. JSON objects now preserve insertion order.
+
 ## [0.1.1] - 2026-11-19
 
 ### Changed
@@ -48,6 +72,7 @@ First release as a standalone crate, split out of CNMPlayer with its history pre
 - A single per-request deadline (`ApiClient::DEFAULT_TIMEOUT`, adjustable with `set_timeout`).
 - Cargo features `native-tls`, `gzip` and `brotli`, enabled by default.
 
-[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/alpaca-herd/cria/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/alpaca-herd/cria/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/alpaca-herd/cria/releases/tag/v0.1.0

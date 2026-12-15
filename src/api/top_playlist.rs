@@ -12,8 +12,8 @@ impl ApiClient {
         let data = json!({
             "cat": query.get_or("cat", "全部"),
             "order": query.get_or("order", "hot"),
-            "limit": query.get_or("limit", "50").parse::<i64>().unwrap_or(50),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "limit": query.get_i64("limit", 50),
+            "offset": query.get_i64("offset", 0),
             "total": true
         });
         self.request(

@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn personalized_newsong(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "type": "recommend",
-            "limit": query.get_or("limit", "10").parse::<i64>().unwrap_or(10),
-            "areaId": query.get_or("areaId", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 10),
+            "areaId": query.get_i64("areaId", 0)
         });
         self.request(
             "/api/personalized/newsong",

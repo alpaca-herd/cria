@@ -8,9 +8,8 @@ pub fn cookie_to_json(cookie: &str) -> HashMap<String, String> {
         return map;
     }
     for item in cookie.split(';') {
-        let parts: Vec<&str> = item.splitn(2, '=').collect();
-        if parts.len() == 2 {
-            map.insert(parts[0].trim().to_string(), parts[1].trim().to_string());
+        if let Some((name, value)) = item.split_once('=') {
+            map.insert(name.trim().to_owned(), value.trim().to_owned());
         }
     }
     map
@@ -18,11 +17,21 @@ pub fn cookie_to_json(cookie: &str) -> HashMap<String, String> {
 
 /// 将 HashMap 转换为 cookie 字符串
 pub fn cookie_obj_to_string(cookie: &HashMap<String, String>) -> String {
-    cookie
-        .iter()
-        .map(|(k, v)| format!("{}={}", urlencoding::encode(k), urlencoding::encode(v)))
-        .collect::<Vec<_>>()
-        .join("; ")
+    use std::fmt::Write;
+    let mut result = String::new();
+    for (key, value) in cookie {
+        if !result.is_empty() {
+            result.push_str("; ");
+        }
+        write!(
+            result,
+            "{}={}",
+            urlencoding::encode(key),
+            urlencoding::encode(value)
+        )
+        .unwrap();
+    }
+    result
 }
 
 /// 从 cookie map 中获取指定 key 的值
@@ -68,6 +77,10 @@ impl CookieJar {
         }
     }
 
+    pub(crate) fn snapshot(&self) -> HashMap<String, String> {
+        self.entries.iter().cloned().collect()
+    }
+
     pub(crate) fn epoch(&self) -> u64 {
         self.epoch
     }
@@ -85,11 +98,16 @@ impl CookieJar {
 
     /// 序列化为 Cookie 请求头格式（原始值）。
     pub(crate) fn header(&self) -> String {
-        self.entries
-            .iter()
-            .map(|(name, value)| format!("{name}={value}"))
-            .collect::<Vec<_>>()
-            .join("; ")
+        let mut result = String::new();
+        for (key, value) in &self.entries {
+            if !result.is_empty() {
+                result.push_str("; ");
+            }
+            result.push_str(key);
+            result.push('=');
+            result.push_str(value);
+        }
+        result
     }
 
     /// 按浏览器语义合并一条 Set-Cookie：`Max-Age<=0` 或已过期的 `Expires` 表示删除。
@@ -115,10 +133,16 @@ impl CookieJar {
                 false
             }
         });
+        let value = value.trim();
+        // 同值续期和普通 cookie 更新不切换登录代次。新增、替换或删除登录身份时，
+        // 与显式 set_cookie 一样使在途的旧操作失效。
+        if name == "MUSIC_U" && self.get(name) != (!expired).then_some(value) {
+            self.epoch = self.epoch.wrapping_add(1);
+        }
         if expired {
             self.entries.retain(|(existing, _)| existing != name);
         } else {
-            self.upsert(name, value.trim());
+            self.upsert(name, value);
         }
     }
 

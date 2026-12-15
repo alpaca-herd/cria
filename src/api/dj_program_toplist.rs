@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /dj/program/toplist
     pub async fn dj_program_toplist(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "100").parse::<i64>().unwrap_or(100),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 100),
+            "offset": query.get_i64("offset", 0)
         });
         self.request(
             "/api/program/toplist/v1",

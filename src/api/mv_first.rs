@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn mv_first(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "area": query.get_or("area", ""),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
+            "limit": query.get_i64("limit", 30),
             "total": true
         });
         self.request(

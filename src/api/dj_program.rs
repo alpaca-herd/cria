@@ -3,18 +3,23 @@ use crate::error::Result;
 /// 电台节目列表
 /// 对应 Node.js module/dj_program.js
 use crate::request::{ApiClient, ApiResponse, CryptoType};
-use serde_json::json;
+use serde_json::{Value, json};
+
+fn payload(query: &Query) -> Result<Value> {
+    let asc = query.strict_bool("asc", false)?;
+    Ok(json!({
+        "radioId": query.get("rid").unwrap_or("0"),
+        "limit": query.get_i64("limit", 30),
+        "offset": query.get_i64("offset", 0),
+        "asc": asc
+    }))
+}
 
 impl ApiClient {
     /// 电台节目列表
-    /// 对应 /dj/program
+    /// 对应 /dj/program。`asc` 只接受 `true`/`1`、`false`/`0`，省略时为 `false`。
     pub async fn dj_program(&self, query: &Query) -> Result<ApiResponse> {
-        let data = json!({
-            "radioId": query.get_or("rid", "0"),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
-            "asc": query.get_or("asc", "false") == "true"
-        });
+        let data = payload(query)?;
         self.request(
             "/api/dj/program/byradio",
             data,
@@ -23,3 +28,6 @@ impl ApiClient {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;

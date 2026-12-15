@@ -10,14 +10,14 @@ impl ApiClient {
     /// 对应 /artist/video
     pub async fn artist_video(&self, query: &Query) -> Result<ApiResponse> {
         let page = json!({
-            "size": query.get_or("size", "10").parse::<i64>().unwrap_or(10),
-            "cursor": query.get_or("cursor", "0").parse::<i64>().unwrap_or(0)
+            "size": query.get_i64("size", 10),
+            "cursor": query.get_i64("cursor", 0)
         });
         let data = json!({
             "artistId": query.get_or("id", "0"),
             "page": page.to_string(),
             "tab": 0,
-            "order": query.get_or("order", "0").parse::<i64>().unwrap_or(0)
+            "order": query.get_i64("order", 0)
         });
         self.request(
             "/api/mlog/artist/video",

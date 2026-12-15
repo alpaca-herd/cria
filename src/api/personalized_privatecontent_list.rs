@@ -10,9 +10,9 @@ impl ApiClient {
     /// 对应 /personalized/privatecontent/list
     pub async fn personalized_privatecontent_list(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "offset": query.get_i64("offset", 0),
             "total": "true",
-            "limit": query.get_or("limit", "60").parse::<i64>().unwrap_or(60)
+            "limit": query.get_i64("limit", 60)
         });
         self.request(
             "/api/v2/privatecontent/list",

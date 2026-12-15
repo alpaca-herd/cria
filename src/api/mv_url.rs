@@ -11,7 +11,7 @@ impl ApiClient {
     pub async fn mv_url(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "id": query.get_or("id", "0"),
-            "r": query.get_or("r", "1080").parse::<i64>().unwrap_or(1080)
+            "r": query.get_i64("r", 1080)
         });
         self.request(
             "/api/song/enhance/play/mv/url",

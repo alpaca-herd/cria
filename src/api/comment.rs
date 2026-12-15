@@ -1,5 +1,5 @@
 use super::Query;
-use crate::error::Result;
+use crate::error::{NcmError, Result};
 /// 发送/删除/回复评论
 /// 对应 Node.js module/comment.js
 use crate::request::{ApiClient, ApiResponse, CryptoType};
@@ -10,31 +10,18 @@ impl ApiClient {
     /// 对应 /comment
     /// t: 1=发送, 0=删除, 2=回复
     pub async fn comment(&self, query: &Query) -> Result<ApiResponse> {
-        let t = query.get_or("t", "1");
-        let action = match t.as_str() {
-            "1" => "add",
-            "0" => "delete",
-            "2" => "reply",
-            _ => "add",
+        let action = match query.get("t") {
+            Some("1") => "add",
+            Some("0") => "delete",
+            Some("2") => "reply",
+            _ => return Err(NcmError::InvalidParam("t 必须为 1、0 或 2".into())),
         };
-        let resource_type = query.get_or("type", "0");
-        let thread_id = if resource_type == "6" {
-            query.get_or("threadId", "")
-        } else {
-            crate::util::config::RESOURCE_TYPE_MAP
-                .get(resource_type.as_str())
-                .map(|prefix| format!("{}{}", prefix, query.get_or("id", "0")))
-                .unwrap_or_default()
-        };
-        let mut data = json!({ "threadId": thread_id });
-        match action {
-            "add" => data["content"] = json!(query.get_or("content", "")),
-            "delete" => data["commentId"] = json!(query.get_or("commentId", "0")),
-            "reply" => {
-                data["commentId"] = json!(query.get_or("commentId", "0"));
-                data["content"] = json!(query.get_or("content", ""));
-            }
-            _ => {}
+        let mut data = json!({ "threadId": query.action_thread()? });
+        if action != "add" {
+            data["commentId"] = json!(query.get("commentId").unwrap_or("0"));
+        }
+        if action != "delete" {
+            data["content"] = json!(query.get("content").unwrap_or_default());
         }
         let mut option = query.to_option(CryptoType::Eapi);
         option.check_token = true;

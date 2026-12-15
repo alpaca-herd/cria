@@ -1,27 +1,24 @@
 use super::Query;
 use crate::error::{NcmError, Result};
-/// 提交歌曲播放状态
-///
-/// 对应 Node.js `module/relay_play_state_submit.js`（api-enhanced HEAD `75bf2e5`），
-/// 显式使用 weapi 加密。
-///
-/// Query 参数：
-/// - `id`：资源 ID，必填；缺省或空串返回 `NcmError::InvalidParam`
-///   （上游返回 400，消息为“缺少必要参数：id”）；
-/// - `sessionId`：会话 ID，空串或缺省时随机生成 12 位大写字母/数字；
-/// - `progress`：播放进度，按 `Number(progress) || 0` 转换，缺省 `0`；
-/// - `playMode`：播放模式，缺省 `"list_loop"`；
-/// - `type`：资源类型，缺省 `"song"`。
-///
-/// `progress`、`sessionId`、`playMode` 与资源信息序列化为字符串
-/// `playStateSubmitReq` 后提交。
 use crate::request::{ApiClient, ApiResponse, CryptoType};
 use serde_json::json;
 
 impl ApiClient {
     /// 提交歌曲播放状态
     ///
-    /// 对应 `/api/relay/play/state/submit`。
+    /// 对应 Node.js `module/relay_play_state_submit.js`（MFC 参考版本 `faff6571`），
+    /// 显式使用 weapi 加密。
+    ///
+    /// Query 参数：
+    /// - `id`：资源 ID，必填；缺省或空串返回 `NcmError::InvalidParam`
+    ///   （上游返回 400，消息为“缺少必要参数：id”）；
+    /// - `sessionId`：会话 ID，空串或缺省时随机生成 12 位大写字母/数字；
+    /// - `progress`：播放进度，按 `Number(progress) || 0` 转换，缺省 `0`；
+    /// - `playMode`：播放模式，缺省 `"list_loop"`；
+    /// - `type`：资源类型，缺省 `"song"`。
+    ///
+    /// `progress`、`sessionId`、`playMode` 与资源信息序列化为字符串
+    /// `playStateSubmitReq` 后提交。
     pub async fn relay_play_state_submit(&self, query: &Query) -> Result<ApiResponse> {
         let Some(id) = query.get("id").filter(|value| !value.is_empty()) else {
             return Err(NcmError::InvalidParam("缺少必要参数：id".to_string()));

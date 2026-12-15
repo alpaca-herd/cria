@@ -21,15 +21,15 @@
 ## 2. 非官方属性
 
 CRIA 不是网易云音乐的官方产品或 SDK，与网易云音乐及其关联方不存在任何隶属、授权、赞助、合作或背书关系。其实现的接口、加密方式与请求格式，
-来自社区对公开客户端行为的分析以及 [NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced)，
-并非公开发布或有保障的接口。
+来自社区对公开客户端行为的分析和早期 NeteaseCloudMusicApi Enhanced 项目，当前接口语义主要参考
+[MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)。CRIA 独立维护；这些接口并非官方发布或有保障的接口。
 
 代码与文档中提及的名称与商标用于指代相应服务或项目，相关权利归其权利人所有。
 
 ## 3. 接口可能变化或失效
 
 服务方可随时、不经通知地变更或撤下接口、参数、加密方式、风控或账号规则。今天可用的接口，日后可能失败、返回不同数据或触发验证。
-除 CNMPlayer 实际使用的接口外，CRIA 的接口均为对上游的忠实移植，维护者未逐一对真实服务做过验证。
+维护者未逐一对真实服务验证全部接口，Rust 接口与参考实现的参数和返回值可能不同。
 
 本项目不承诺不间断运行、兼容性、响应时限或持续维护。请勿将其用于安全攸关、业务攸关或数据留存攸关的系统。
 

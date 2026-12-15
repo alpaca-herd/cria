@@ -21,18 +21,18 @@
 
 ## 项目简介
 
-CRIA 是 CNMPlayer 维护的网易云音乐 API 客户端，源自 [ncm-api-rs](https://github.com/imsyy/ncm-api-rs)
-（[NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced) 的 Rust 移植），
-并持续对照 api-enhanced 同步接口。应用不必再起一个 Node.js HTTP 服务，直接链接 CRIA 调用接口：
+CRIA 是 CNMPlayer 项目独立维护的原生 Rust 客户端，源自 [ncm-api-rs](https://github.com/imsyy/ncm-api-rs)
+（NeteaseCloudMusicApi Enhanced 的 Rust 移植）。后续接口语义主要参考 [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)，
+不将其作为构建或运行时依赖。应用可直接调用 CRIA，无须启动 Node.js 服务：
 
-- `ApiClient` 上约 370 个接口方法，一个上游模块对应一个文件，参数统一经 `Query` 传入；
+- `ApiClient` 提供 450 多个接口方法，多数通过 `Query` 传参，上传方法还可接收文件字节；
 - 支持 weapi / eapi / linuxapi / xeapi 加密与明文 api 请求，包括 xeapi 的公钥注册与会话握手；
 - 会话归客户端所有：自动合并响应的 `Set-Cookie`，设备 ID 由调用方持久化，每个请求自己设置 User-Agent 与 Referer；
 - 运行在 [compio](https://github.com/compio-rs/compio) 运行时上，经注入的 [`cyper::Client`](https://github.com/compio-rs/cyper)
   发请求，代理与连接复用由调用方掌控。
 
 CRIA 原是 [CNMPlayer](https://github.com/professor-lee/CNMPlayer) 的网络层，保留提交历史从该仓库拆分而来。
-CNMPlayer 是它的第一个使用方，对自己用到的接口做过真实服务验证；其余接口是对上游的忠实移植，未逐一实测。
+CNMPlayer 是它的第一个使用方。并非所有接口都经过了真实服务验证。
 
 > CRIA 是非官方项目，与网易云音乐无任何关联。使用前请阅读 [DISCLAIMER_zh.md](DISCLAIMER_zh.md)。
 
@@ -42,7 +42,7 @@ crates.io 包名为 **`cria-api`**，代码中的导入名为 **`cria`**：
 
 ```toml
 [dependencies]
-cria-api = "0.1"
+cria-api = "0.1.2"
 cyper = "0.9"
 compio = { version = "0.19", features = ["macros"] }
 ```
@@ -72,20 +72,28 @@ async fn main() -> Result<(), NcmError> {
 
 完整示例见 [`examples/cloudsearch.rs`](examples/cloudsearch.rs)：`cargo run --example cloudsearch -- 海阔天空`。
 
-所有接口返回 `Result<ApiResponse, NcmError>`。`ApiResponse` 包含业务 `status`、原始 JSON `body` 与响应的
-`Set-Cookie`；响应不映射为类型化模型，按上游文档描述从 `body` 读取字段。接口说明见 [`docs/API.md`](docs/API.md)。
+接口返回 `Result<ApiResponse, NcmError>`，从 `body` 读取 JSON，`cookie` 保存响应 Cookie。字段和示例以
+[Rust 接口文档](docs/API.md) 为准。`Ok` 和兼容状态 `status=200` **不代表业务成功**。`business_code()`
+可读取数字或字符串形式的 `body.code`。仅在必须明确成功的步骤使用 `require_success()`，扫码轮询应区分 800–803。
+
+连续翻页时只调用一次 `playlist_detail`，用 `PlaylistSnapshot::from_detail(&response)` 建立快照，随后调用
+`playlist_tracks_page(&snapshot, offset, limit, &query)`，刷新时重建快照。单次取页可用 `playlist_track_all`。
+除独立上传步骤外，还提供 `cloud`、`cloud_upload_token`、`cloud_upload_complete` 和 `playlist_cover_update_with_image`。
+这些新增能力自 [0.1.2](CHANGELOG_zh.md) 起可用。
 
 ## 客户端约定
 
 - **运行时。** `ApiClient` 包装的 `cyper::Client` 是 `!Send`，请在创建它的 compio 运行时线程上使用。克隆开销很小，且共享同一会话。
-- **网络配置。** 代理、DNS 与连接池在注入的 `cyper::Client` 上配置，`Query` 与请求选项不携带代理设置。请求头由库设置，不继承 client 的默认请求头。
+- **网络配置。** 代理、DNS 与连接池在注入的 `cyper::Client` 上配置，`Query` 与请求选项不携带代理设置。库显式设置 User-Agent 和 Referer，客户端仍可补充其他默认请求头。
 - **会话。** 未通过 `Query` 指定 cookie 的请求使用客户端会话，并把响应 `Set-Cookie` 合并回去（`Max-Age<=0` 或已过期的
   `Expires` 视为删除）。`set_cookie` / `clear_cookie` 整体替换或清空会话，此前发出的请求不会把旧 cookie 写回。
   用 `cookie()` 取出会话持久化，用 `cookie_value("MUSIC_U")` 判断是否登录。经 `Query` 传入的 cookie 只作用于该次请求。
 - **设备身份。** `ApiClient::new` 会生成随机设备 ID。请持久化 `device_id()` 并在下次启动时用 `set_device_id` 恢复，
-  让服务端始终看到同一台设备。xeapi 公钥与会话按客户端保存。
-- **超时。** 连接、响应头与完整 body 共用一个 deadline：`ApiClient::DEFAULT_TIMEOUT`（30 秒），可用 `set_timeout`
-  调整，超时返回 `NcmError::Timeout`。
+  再克隆客户端。公钥按设备缓存，临时 Cookie 请求可复用同设备公钥，不读写共享协商会话。
+  复合操作中更换共享登录态会中止后续步骤，已经发出的请求不能撤回。
+- **超时。** 每次 HTTP 交换（包括直连、每个上传分块）从连接到完整响应体共用一个期限，默认 `ApiClient::DEFAULT_TIMEOUT`
+  （30 秒），可用 `set_timeout` 调整。超时返回 `NcmError::Timeout`。公钥注册单独计时，包含等待其他克隆的时间。
+  可选的前置 token 请求最多等待 10 秒，失败时继续执行原请求。
 
 ## Cargo features
 
@@ -99,9 +107,9 @@ async fn main() -> Result<(), NcmError> {
 
 ## 项目状态
 
-- 版本 `0.1.0`，已发布到 [crates.io](https://crates.io/crates/cria-api)；API 文档见 [docs.rs](https://docs.rs/cria-api)。
+- 最近发布版本 `0.1.2`，已发布到 [crates.io](https://crates.io/crates/cria-api)；API 文档见 [docs.rs](https://docs.rs/cria-api)。
 - 版本在 GitHub 上打 tag，由 CI 发布到 crates.io；变更见 [CHANGELOG_zh.md](CHANGELOG_zh.md) 与 [GitHub Releases](https://github.com/alpaca-herd/cria/releases)。
-- API 与上游模块集合对应，新接口随上游变化补充。
+- 与参考实现的差异及有意不移植的模块见[贡献指南](CONTRIBUTING_zh.md)。
 - 集成测试使用本地 TCP 服务，不会访问真实服务。
 
 ## 参与贡献

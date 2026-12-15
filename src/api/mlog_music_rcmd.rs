@@ -10,10 +10,10 @@ impl ApiClient {
     /// 对应 /mlog/music/rcmd
     pub async fn mlog_music_rcmd(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "id": query.get_or("mvid", "0").parse::<i64>().unwrap_or(0),
+            "id": query.get_i64("mvid", 0),
             "type": 2,
             "rcmdType": 20,
-            "limit": query.get_or("limit", "10").parse::<i64>().unwrap_or(10),
+            "limit": query.get_i64("limit", 10),
             "extInfo": serde_json::to_string(&json!({
                 "songId": query.get_or("songid", "")
             })).unwrap_or_default()

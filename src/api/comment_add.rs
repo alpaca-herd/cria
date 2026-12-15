@@ -22,21 +22,13 @@ impl ApiClient {
     ///
     /// 对应 POST /api/resource/comments/add
     pub async fn comment_add(&self, query: &Query) -> Result<ApiResponse> {
-        let Some(resource_type) = query.get("type").filter(|value| !value.is_empty()) else {
-            return Err(NcmError::InvalidParam("参数不足".to_string()));
-        };
-        let Some(id) = query.get("id").filter(|value| !value.is_empty()) else {
-            return Err(NcmError::InvalidParam("参数不足".to_string()));
-        };
+        let thread_id = query.required_comment_thread()?;
         let Some(content) = query.get("content") else {
             return Err(NcmError::InvalidParam("参数不足".to_string()));
         };
-        let Some(prefix) = crate::util::config::RESOURCE_TYPE_MAP.get(resource_type) else {
-            return Err(NcmError::InvalidParam("不支持的资源类型".to_string()));
-        };
 
         let data = json!({
-            "threadId": format!("{prefix}{id}"),
+            "threadId": thread_id,
             "content": content,
             "resourceType": "0",
             "expressionPicId": "-1",

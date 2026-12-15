@@ -1,21 +1,18 @@
 use super::Query;
 use crate::error::Result;
-/// 插播相似歌曲
-///
-/// 对应 Node.js `module/song_simi_get.js`（api-enhanced HEAD `75bf2e5`），
-/// 显式使用 eapi 加密。
-///
-/// Query 参数：
-/// - `id`：歌曲 ID，写入 `resourceId`，缺省为 `"0"`。
-///
-/// 固定参数：`positionCode` 为 `"toolBarRcmdSong"`，`resourceType` 为 `"song"`。
 use crate::request::{ApiClient, ApiResponse, CryptoType};
 use serde_json::json;
 
 impl ApiClient {
     /// 插播相似歌曲
     ///
-    /// 对应 `/api/link/position/show/resource`。
+    /// 对应 Node.js `module/song_simi_get.js`（MFC 参考版本 `faff6571`），
+    /// 显式使用 eapi 加密。
+    ///
+    /// Query 参数：
+    /// - `id`：歌曲 ID，写入 `resourceId`，缺省为 `"0"`。
+    ///
+    /// 固定参数：`positionCode` 为 `"toolBarRcmdSong"`，`resourceType` 为 `"song"`。
     pub async fn song_simi_get(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "positionCode": "toolBarRcmdSong",

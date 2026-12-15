@@ -12,7 +12,7 @@ impl ApiClient {
         let uid = query.get_or("uid", "0");
         let data = json!({
             "beforeTime": query.get_or("before", "-1"),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
+            "limit": query.get_i64("limit", 30),
             "total": "true",
             "uid": uid
         });

@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /event
     pub async fn event(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "pagesize": query.get_or("pagesize", "20").parse::<i64>().unwrap_or(20),
-            "lasttime": query.get_or("lasttime", "-1").parse::<i64>().unwrap_or(-1)
+            "pagesize": query.get_i64("pagesize", 20),
+            "lasttime": query.get_i64("lasttime", -1)
         });
         self.request(
             "/api/v1/event/get",

@@ -13,7 +13,7 @@ impl ApiClient {
             "title": query.get_or("title", ""),
             "album": query.get_or("album", ""),
             "artist": query.get_or("artist", ""),
-            "duration": query.get_or("duration", "0").parse::<i64>().unwrap_or(0),
+            "duration": query.get_i64("duration", 0),
             "persistId": query.get_or("md5", ""),
         }]);
         let data = json!({

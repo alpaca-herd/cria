@@ -11,9 +11,9 @@ impl ApiClient {
     pub async fn dj_radio_top(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "djRadioId": query.get_or("djRadioId", ""),
-            "sortIndex": query.get_or("sortIndex", "1").parse::<i64>().unwrap_or(1),
-            "dataGapDays": query.get_or("dataGapDays", "7").parse::<i64>().unwrap_or(7),
-            "dataType": query.get_or("dataType", "3").parse::<i64>().unwrap_or(3)
+            "sortIndex": query.get_i64("sortIndex", 1),
+            "dataGapDays": query.get_i64("dataGapDays", 7),
+            "dataType": query.get_i64("dataType", 3)
         });
         self.request(
             "/api/expert/worksdata/works/top/get",

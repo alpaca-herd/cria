@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /style/artist
     pub async fn style_artist(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "cursor": query.get_or("cursor", "0").parse::<i64>().unwrap_or(0),
-            "size": query.get_or("size", "20").parse::<i64>().unwrap_or(20),
+            "cursor": query.get_i64("cursor", 0),
+            "size": query.get_i64("size", 20),
             "tagId": query.get_or("tagId", ""),
             "sort": 0
         });

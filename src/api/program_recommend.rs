@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn program_recommend(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "cateId": query.get_or("type", ""),
-            "limit": query.get_or("limit", "10").parse::<i64>().unwrap_or(10),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+            "limit": query.get_i64("limit", 10),
+            "offset": query.get_i64("offset", 0)
         });
         self.request(
             "/api/program/recommend/v1",

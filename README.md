@@ -21,13 +21,12 @@
 
 ## Overview
 
-CRIA is the NetEase Cloud Music API client maintained by CNMPlayer. It originates from
-[ncm-api-rs](https://github.com/imsyy/ncm-api-rs), a Rust port of
-[NeteaseCloudMusicApi Enhanced](https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced), and keeps its
-endpoints in sync with api-enhanced. Instead of running a Node.js HTTP service, an application links CRIA and
-calls the endpoints directly:
+CRIA is a native Rust client maintained independently by the CNMPlayer project. It originated from
+[ncm-api-rs](https://github.com/imsyy/ncm-api-rs), a Rust port of NeteaseCloudMusicApi Enhanced.
+[MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) is now the primary reference for endpoint behavior, not a build or runtime dependency.
+Applications call CRIA directly without starting a Node.js service:
 
-- about 370 endpoint methods on `ApiClient`, one file per upstream module, parameters passed through `Query`;
+- over 450 endpoint methods on `ApiClient`; most take a `Query`, while uploads also accept file bytes;
 - the weapi / eapi / linuxapi / xeapi encryption schemes and plain api requests, including the xeapi
   key registration and session handshake;
 - a client-owned session: cookies from `Set-Cookie` are merged automatically, the device ID is
@@ -36,9 +35,8 @@ calls the endpoints directly:
   [`cyper::Client`](https://github.com/compio-rs/cyper), so proxies and connection reuse stay under the caller's control.
 
 CRIA was developed as the networking layer of [CNMPlayer](https://github.com/professor-lee/CNMPlayer) and
-split out of that repository with its history preserved. CNMPlayer is its first consumer and exercises the
-endpoints it uses against the live service; the remaining endpoints are faithful ports that are not
-individually verified.
+split out of that repository with its history preserved. CNMPlayer is its first consumer.
+Not all endpoints have been verified against the live service.
 
 > CRIA is unofficial and not affiliated with NetEase Cloud Music. Read [DISCLAIMER.md](DISCLAIMER.md) before use.
 
@@ -48,7 +46,7 @@ The crate is published on crates.io as **`cria-api`** and imported as **`cria`**
 
 ```toml
 [dependencies]
-cria-api = "0.1"
+cria-api = "0.1.2"
 cyper = "0.9"
 compio = { version = "0.19", features = ["macros"] }
 ```
@@ -79,27 +77,36 @@ async fn main() -> Result<(), NcmError> {
 A complete version lives in [`examples/cloudsearch.rs`](examples/cloudsearch.rs):
 `cargo run --example cloudsearch -- 海阔天空`.
 
-Every endpoint returns `Result<ApiResponse, NcmError>`. `ApiResponse` carries the business `status`, the raw
-JSON `body` and the response `Set-Cookie` values; responses are not mapped into typed models, so read fields
-from `body` the way the upstream documentation describes them. The endpoint reference is
-[`docs/API.md`](docs/API.md) (Simplified Chinese, mirroring the upstream documentation).
+Endpoints return `Result<ApiResponse, NcmError>`. Read the JSON `body` and response `cookie` values as
+described in the [Rust endpoint reference](docs/API.md) (Simplified Chinese). `Ok` and the compatibility
+`status` of 200 do **not** imply business success. `business_code()` reads a numeric or string `body.code`;
+use `require_success()` only for steps requiring an explicit 200, not for QR polling (800–803).
+
+For multiple pages, call `playlist_detail` once, construct `PlaylistSnapshot::from_detail(&response)`, then
+call `playlist_tracks_page(&snapshot, offset, limit, &query)`. Refresh by creating a new snapshot. For one
+page, use `playlist_track_all`. `cloud`, `cloud_upload_token`, `cloud_upload_complete` and
+`playlist_cover_update_with_image` complement the individual upload steps. These additions are available in [0.1.2](CHANGELOG.md).
 
 ## Client contract
 
 - **Runtime.** `ApiClient` wraps `cyper::Client`, which is `!Send`; use it on the compio runtime thread
   that created it. Clones are cheap and share the session.
 - **Network configuration.** Proxies, DNS and connection pooling are configured on the injected
-  `cyper::Client`; `Query` and request options do not carry proxy settings. Request headers are set by the
-  library and do not inherit the client's default headers.
+  `cyper::Client`; `Query` and request options do not carry proxy settings. CRIA explicitly sets User-Agent
+  and Referer; the injected client may supply other default headers.
 - **Session.** Requests that do not set a cookie through `Query` use the client session and merge the
   response `Set-Cookie` back into it (`Max-Age<=0` or an expired `Expires` deletes the cookie).
   `set_cookie` / `clear_cookie` replace or clear the session; requests issued before the change do not write
   stale cookies back. Read `cookie()` to persist the session and `cookie_value("MUSIC_U")` to test for a login.
   A cookie passed through `Query` applies to that request only.
 - **Device identity.** `ApiClient::new` generates a random device ID. Persist `device_id()` and restore it
-  with `set_device_id` so the service sees one device across runs. xeapi keys and sessions are kept per client.
-- **Timeouts.** One deadline covers connecting, response headers and the whole body:
-  `ApiClient::DEFAULT_TIMEOUT` (30 s), adjustable with `set_timeout`. Exceeding it returns `NcmError::Timeout`.
+  with `set_device_id` before cloning. Registration keys are cached per device, including requests with
+  private cookies. Negotiated sessions are not shared with private-cookie requests. Changing the shared
+  login during a compound operation stops subsequent steps. Requests already sent cannot be undone.
+- **Timeouts.** Each HTTP exchange, including a direct call or upload part, has its own connection-to-body
+  deadline (`ApiClient::DEFAULT_TIMEOUT`, 30 s, adjustable with `set_timeout`). Expiry returns `NcmError::Timeout`.
+  Key registration has a separate deadline, including time waiting for a concurrent registration.
+  The optional token preflight is capped at 10 s and is best effort.
 
 ## Cargo features
 
@@ -114,10 +121,10 @@ crate in the build enables a TLS backend on `cyper`.
 
 ## Project status
 
-- Version `0.1.0`, published on [crates.io](https://crates.io/crates/cria-api); API documentation on [docs.rs](https://docs.rs/cria-api).
+- Latest release: `0.1.2`, published on [crates.io](https://crates.io/crates/cria-api); API documentation on [docs.rs](https://docs.rs/cria-api).
 - Releases are tagged on GitHub and published to crates.io by CI; see [CHANGELOG.md](CHANGELOG.md) and the
   [GitHub Releases](https://github.com/alpaca-herd/cria/releases).
-- The API mirrors the upstream module set; new endpoints follow upstream changes.
+- See [CONTRIBUTING.md](CONTRIBUTING.md) for intentional differences and excluded modules.
 - Integration tests use local TCP servers and never contact the live service.
 
 ## Contributing

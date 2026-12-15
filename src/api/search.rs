@@ -9,14 +9,14 @@ impl ApiClient {
     /// 搜索
     /// 对应 /search
     pub async fn search(&self, query: &Query) -> Result<ApiResponse> {
-        let search_type = query.get_or("type", "1").parse::<i64>().unwrap_or(1);
+        let search_type = query.get_i64("type", 1);
 
         if search_type == 2000 {
             let data = json!({
                 "keyword": query.get_or("keywords", ""),
                 "scene": "normal",
-                "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-                "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+                "limit": query.get_i64("limit", 30),
+                "offset": query.get_i64("offset", 0)
             });
             self.request(
                 "/api/search/voice/get",
@@ -28,8 +28,8 @@ impl ApiClient {
             let data = json!({
                 "s": query.get_or("keywords", ""),
                 "type": search_type,
-                "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-                "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0)
+                "limit": query.get_i64("limit", 30),
+                "offset": query.get_i64("offset", 0)
             });
             self.request(
                 "/api/search/get",

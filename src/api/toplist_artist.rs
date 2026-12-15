@@ -10,9 +10,9 @@ impl ApiClient {
     /// 对应 /toplist/artist
     pub async fn toplist_artist(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "type": query.get_or("type", "1").parse::<i64>().unwrap_or(1),
-            "limit": query.get_or("limit", "100").parse::<i64>().unwrap_or(100),
-            "offset": query.get_or("offset", "0").parse::<i64>().unwrap_or(0),
+            "type": query.get_i64("type", 1),
+            "limit": query.get_i64("limit", 100),
+            "offset": query.get_i64("offset", 0),
             "total": true
         });
         self.request(

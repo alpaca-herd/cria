@@ -9,15 +9,21 @@
 CRIA exists because of the projects below. This file credits them and preserves the license notices that
 apply to the material CRIA derives from them. CRIA's own code is licensed under the [MIT License](LICENSE).
 
+## MFC-Creations/NeteaseCloudMusicApi
+
+- Repository: [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)
+- License: MIT, copyright (c) 2013-2022 Binaryify and copyright (c) 2026 MFC-Creations.
+- Relationship: the primary reference for current endpoint behavior. CRIA is maintained independently,
+  with its own Rust interfaces and release process. It neither builds nor runs the Node.js project.
+  The MIT terms below apply to both projects with their respective notices.
+
 ## NeteaseCloudMusicApi Enhanced
 
 - Upstream: https://github.com/NeteaseCloudMusicApiEnhanced/api-enhanced
 - License: MIT, copyright (c) 2013-2022 Binaryify
-- Relationship: the semantic source CRIA follows. CRIA's code reached it through ncm-api-rs (below), a Rust
-  port of this project, and is still compared against it endpoint by endpoint. The endpoint modules under
-  `src/api/`, the request construction and cookie handling in `src/request.rs`, the encryption schemes in
-  `src/crypto.rs` and the constants in `src/util/config.rs` follow the upstream `module/` and `util/`
-  implementations. `docs/API.md` is adapted from the upstream documentation.
+- Relationship: the historical source of the endpoint semantics, via the Rust port ncm-api-rs (below).
+  The endpoint modules, request handling, encryption and configuration are based on this lineage.
+  `docs/API.md` was adapted from the Enhanced documentation.
 
 Thanks to the contributors who keep the API working and to everyone who reverse-engineered the weapi,
 eapi and xeapi schemes.
@@ -28,6 +34,7 @@ eapi and xeapi schemes.
 The MIT License (MIT)
 
 Copyright (c) 2013-2022 Binaryify
+Copyright (c) 2026 MFC-Creations
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -51,7 +58,7 @@ THE SOFTWARE.
 ## Binaryify/NeteaseCloudMusicApi
 
 - Upstream: https://github.com/Binaryify/NeteaseCloudMusicApi
-- Relationship: the original Node.js NetEase Cloud Music API that NeteaseCloudMusicApi Enhanced continues.
+- Relationship: the original Node.js NetEase Cloud Music API that NeteaseCloudMusicApi Enhanced continued.
 
 ## ncm-api-rs
 

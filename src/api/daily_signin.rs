@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /daily/signin
     pub async fn daily_signin(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "type": query.get_or("type", "0").parse::<i64>().unwrap_or(0)
+            "type": query.get_i64("type", 0)
         });
         self.request(
             "/api/point/dailyTask",

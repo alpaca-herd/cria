@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn msg_private_history(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "userId": query.get_or("uid", "0"),
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-            "time": query.get_or("before", "0").parse::<i64>().unwrap_or(0),
+            "limit": query.get_i64("limit", 30),
+            "time": query.get_i64("before", 0),
             "total": "true"
         });
         self.request(

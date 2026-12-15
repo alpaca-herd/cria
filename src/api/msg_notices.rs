@@ -10,8 +10,8 @@ impl ApiClient {
     /// 对应 /msg/notices
     pub async fn msg_notices(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "30").parse::<i64>().unwrap_or(30),
-            "time": query.get_or("lasttime", "-1").parse::<i64>().unwrap_or(-1)
+            "limit": query.get_i64("limit", 30),
+            "time": query.get_i64("lasttime", -1)
         });
         self.request("/api/msg/notices", data, query.to_option(CryptoType::Weapi))
             .await

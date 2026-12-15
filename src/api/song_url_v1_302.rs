@@ -31,7 +31,8 @@ impl ApiClient {
         if level == "vivid" {
             option.cookie_overrides = crate::util::config::VIVID_COOKIE_OVERRIDES.to_vec();
         }
-        let response = self
+        let operation = self.operation(query);
+        let response = operation
             .request(
                 "/api/song/enhance/download/url/v1",
                 json!({ "id": &id, "immerseType": "c51", "level": &level }),
@@ -54,7 +55,7 @@ impl ApiClient {
         if level == "sky" {
             fallback_data["immerseType"] = json!("c51");
         }
-        let fallback = self
+        let fallback = operation
             .request("/api/song/enhance/player/url/v1", fallback_data, option)
             .await?;
         match extract_url(&fallback.body) {
@@ -67,3 +68,6 @@ impl ApiClient {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -10,7 +10,7 @@ impl ApiClient {
     /// 对应 /dj/toplist/pay
     pub async fn dj_toplist_pay(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
-            "limit": query.get_or("limit", "100").parse::<i64>().unwrap_or(100)
+            "limit": query.get_i64("limit", 100)
         });
         self.request(
             "/api/djradio/toplist/pay",

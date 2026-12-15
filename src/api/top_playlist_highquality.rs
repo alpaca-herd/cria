@@ -11,8 +11,8 @@ impl ApiClient {
     pub async fn top_playlist_highquality(&self, query: &Query) -> Result<ApiResponse> {
         let data = json!({
             "cat": query.get_or("cat", "全部"),
-            "limit": query.get_or("limit", "50").parse::<i64>().unwrap_or(50),
-            "lasttime": query.get_or("before", "0").parse::<i64>().unwrap_or(0),
+            "limit": query.get_i64("limit", 50),
+            "lasttime": query.get_i64("before", 0),
             "total": true
         });
         self.request(
