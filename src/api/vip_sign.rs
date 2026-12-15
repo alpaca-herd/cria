@@ -41,3 +41,6 @@ impl ApiClient {
         })
     }
 }
+
+#[cfg(test)]
+mod tests;
