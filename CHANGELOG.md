@@ -30,6 +30,7 @@ public API. `CHANGELOG_zh.md` carries the same entries in Simplified Chinese.
 - Out-of-range playlist offsets no longer panic. Activity aggregation preserves account failures. Likes on activity comments use the full `threadId`.
 - `check_music` adds availability information without discarding the original data. `song_url` follows the input ID order. Playlist import supplies default names and encodes URIs.
 - Uploads stop after failed steps and preserve file names containing multiple dots.
+- `ad_get` selects the first ad in JavaScript property order rather than lexicographic key order. JSON objects now preserve insertion order.
 
 ## [0.1.1] - 2026-11-19
 

@@ -5141,7 +5141,7 @@ let response = client.yunbei_today(&query).await?;
 
 **可选参数 :** `type_ids=["400002_0"]`
 
-`type_ids` 为广告位 ID 的 JSON 数组字符串。包装后的 `body` 含 `ads`、`message` 和 `extra.reqId`，请求 ID 可能为空。
+`type_ids` 为广告位 ID 的 JSON 数组字符串。包装后的 `body` 含 `ads`、`message` 和 `extra.reqId`。请求 ID 取自 `Object.values(ads)` 的首项：数组取第一项；对象优先选择最小的规范数组下标，否则按服务端返回的键顺序取第一项。首项没有请求 ID 时返回空字符串。
 
 ```rust
 let query = Query::new().param("type_ids", r#"["400002_0"]"#);
