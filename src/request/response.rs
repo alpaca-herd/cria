@@ -1,8 +1,63 @@
 //! 保留原始业务码与网关兼容状态的区别。
 use super::ApiResponse;
+use super::prepare::Decoder;
+use super::session::{RequestScope, SharedState};
 use crate::crypto;
 use crate::error::{NcmError, Result};
 use serde_json::Value;
+use std::sync::LazyLock;
+
+/// Cookie Domain 移除正则（编译一次，全局复用）
+static DOMAIN_REGEX: LazyLock<regex_lite::Regex> =
+    LazyLock::new(|| regex_lite::Regex::new(r"\s*Domain=[^;]+;?").unwrap());
+
+pub(super) fn finish(
+    shared: &SharedState,
+    scope: &RequestScope,
+    decoder: Decoder,
+    response: http::Response<bytes::Bytes>,
+) -> Result<ApiResponse> {
+    // 处理响应 cookie
+    let resp_cookies: Vec<String> = response
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .map(|s| {
+            // 移除 Domain 属性
+            DOMAIN_REGEX.replace_all(s, "").to_string()
+        })
+        .collect();
+    let status = i64::from(response.status().as_u16());
+    let session = if matches!(decoder, Decoder::Xeapi) {
+        let text = |name: &str| {
+            response
+                .headers()
+                .get(name)?
+                .to_str()
+                .ok()
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        text("x-encr-ssid").zip(text("x-encr-sskey"))
+    } else {
+        None
+    };
+    let bytes = response.body();
+    let body = match decoder {
+        Decoder::Xeapi => crypto::xeapi_res_decrypt(bytes)
+            .or_else(|error| serde_json::from_slice(bytes).map_err(|_| error)),
+        Decoder::Gateway(encrypted) => decode_response_body(bytes, encrypted),
+    };
+    // Cookie 由 HTTP 响应头下发；畸形正文不能建立新的 xeapi 会话。
+    shared.commit(
+        scope,
+        status,
+        &resp_cookies,
+        session.filter(|_| body.is_ok()),
+    );
+    response_from_body(status, body?, resp_cookies)
+}
 
 impl ApiResponse {
     /// 原始业务码（整数或十进制字符串）。特殊业务码不会被替换为 200。
