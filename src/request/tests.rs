@@ -13,7 +13,7 @@ use std::time::Duration;
 #[compio::test]
 async fn api_network_deadline_covers_headers_and_body() {
     let timeout = Duration::from_millis(200);
-    for send_headers in [false, true] {
+    for (direct, send_headers) in [(false, false), (false, true), (true, false), (true, true)] {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let address = listener.local_addr().unwrap();
         let (release, wait_for_release) = mpsc::channel();
@@ -29,7 +29,11 @@ async fn api_network_deadline_covers_headers_and_body() {
                 assert_ne!(count, 0);
                 request.extend_from_slice(&buffer[..count]);
             }
-            assert!(request.starts_with(b"POST /api/deadline HTTP/1.1\r\n"));
+            if direct {
+                assert!(request.starts_with(b"GET /api/music/audio/match?"));
+            } else {
+                assert!(request.starts_with(b"POST /api/deadline HTTP/1.1\r\n"));
+            }
             if send_headers {
                 socket
                     .write_all(
@@ -43,18 +47,22 @@ async fn api_network_deadline_covers_headers_and_body() {
         let http = cyper::Client::builder().no_proxy().build().unwrap();
         let mut api = ApiClient::new(None, http);
         api.set_timeout(timeout);
-        let result = compio::time::timeout(
-            Duration::from_secs(1),
-            api.request(
-                "/api/deadline",
-                serde_json::json!({}),
-                RequestOption {
-                    crypto: CryptoType::Api,
-                    domain: Some(format!("http://{address}")),
-                    ..RequestOption::default()
-                },
-            ),
-        )
+        api.test_origin = Some(format!("http://{address}"));
+        let result = compio::time::timeout(Duration::from_secs(1), async {
+            if direct {
+                api.audio_match(&crate::Query::new()).await
+            } else {
+                api.request(
+                    "/api/deadline",
+                    serde_json::json!({}),
+                    RequestOption {
+                        crypto: CryptoType::Api,
+                        ..RequestOption::default()
+                    },
+                )
+                .await
+            }
+        })
         .await;
         let _ = release.send(());
         server.await.unwrap();
