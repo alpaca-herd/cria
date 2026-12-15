@@ -110,3 +110,72 @@ async fn concurrent_first_use_shares_registration_and_recovers_after_failure_or_
     );
     assert_eq!(starts.get(), 1);
 }
+
+#[test]
+fn registration_is_reused_without_reusing_a_private_or_previous_device_session() {
+    let shared = SharedState::default();
+    let (_, a) = shared.begin(&xeapi(), "a");
+    shared.commit(&a, 200, &[], Some(("shared".into(), "k".into())));
+    let private = RequestOption {
+        cookie: Some("deviceId=a; owner=other".into()),
+        ..xeapi()
+    };
+    let (_, temp) = shared.begin(&private, "b");
+    assert!(Arc::ptr_eq(
+        a.registration.as_ref().unwrap(),
+        temp.registration.as_ref().unwrap()
+    ));
+    assert!(temp.session().is_none());
+    let (_, b) = shared.begin(&xeapi(), "b");
+    let (_, next) = shared.begin(&xeapi(), "a");
+    assert!(!Arc::ptr_eq(
+        b.registration.as_ref().unwrap(),
+        next.registration.as_ref().unwrap()
+    ));
+    assert!(Arc::ptr_eq(
+        a.registration.as_ref().unwrap(),
+        next.registration.as_ref().unwrap()
+    ));
+    shared.commit(&a, 200, &[], Some(("late".into(), "k".into())));
+    assert!(shared.begin(&xeapi(), "a").1.session().is_none());
+    for n in 0..32 {
+        shared.begin(&xeapi(), &format!("device-{n}"));
+    }
+    assert!(shared.lock().registrations.len() <= super::CACHED_DEVICES);
+}
+
+#[compio::test]
+async fn waiting_for_another_clones_registration_has_its_own_deadline() {
+    use std::time::Duration;
+    let (owner, server) = crate::test_http::serve(vec![]);
+    let mut waiter = owner.clone();
+    let deadline = Duration::from_millis(25);
+    waiter.set_timeout(deadline);
+    let slot = owner
+        .shared
+        .begin(&xeapi(), owner.device_id())
+        .1
+        .registration
+        .unwrap();
+    let finish = Cell::new(false);
+    let mut init = pin!(slot.key.get_or_try_init(|| std::future::poll_fn(|_| {
+        if finish.get() {
+            Poll::Ready(Ok::<_, ()>(key()))
+        } else {
+            Poll::Pending
+        }
+    })));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(init.as_mut().poll(&mut cx).is_pending());
+    let result = compio::time::timeout(
+        Duration::from_secs(2),
+        waiter.request("/api/test", serde_json::json!({}), xeapi()),
+    )
+    .await
+    .expect("must not wait for owner");
+    assert!(matches!(result,Err(crate::NcmError::Timeout {timeout}) if timeout==deadline));
+    finish.set(true);
+    assert_eq!(init.await.unwrap().version, "version");
+    assert_eq!(slot.key.get().unwrap().version, "version");
+    assert!(server.join().unwrap().is_empty());
+}

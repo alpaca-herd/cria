@@ -4,10 +4,12 @@ use crate::crypto::XeapiPublicKey;
 use crate::util::cookie::{CookieJar, cookie_to_json};
 use crate::util::device::random_hex;
 use async_lock::OnceCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 const PROBES: u8 = 3;
+// 只保留少量闲置设备，避免临时 Cookie 中不断变化的设备标识使缓存无限增长。
+const CACHED_DEVICES: usize = 8;
 
 pub(super) struct Registration {
     pub device: String,
@@ -29,7 +31,9 @@ type SessionKey = (String, String);
 struct State {
     jar: CookieJar,
     probes: u8,
-    registration: Option<Arc<Registration>>,
+    registrations: VecDeque<Arc<Registration>>,
+    active_device: Option<Arc<Registration>>,
+    device_generation: u64,
     session: Option<Arc<SessionKey>>,
 }
 
@@ -44,7 +48,7 @@ impl std::fmt::Debug for SharedState {
             .field(
                 "xeapi_registered",
                 &state
-                    .registration
+                    .active_device
                     .as_ref()
                     .is_some_and(|r| r.key.get().is_some()),
             )
@@ -57,6 +61,7 @@ pub(super) struct RequestScope {
     epoch: Option<u64>,
     probe: bool,
     pub registration: Option<Arc<Registration>>,
+    device_generation: u64,
     session: Option<Arc<SessionKey>>,
 }
 
@@ -70,6 +75,40 @@ impl RequestScope {
 
 pub(super) fn fallback_nmtid() -> String {
     format!("00O{}", random_hex(19))
+}
+
+impl State {
+    // 登录会话只属于当前设备。公钥按设备共享，临时 Cookie 不切换当前登录设备。
+    fn registration(&mut self, device: &str, shared_login: bool) -> Arc<Registration> {
+        let slot = if let Some(index) = self.registrations.iter().position(|r| r.device == device) {
+            self.registrations.remove(index).unwrap()
+        } else {
+            Registration::new(device)
+        };
+        if shared_login
+            && self
+                .active_device
+                .as_ref()
+                .is_none_or(|current| !Arc::ptr_eq(current, &slot))
+        {
+            self.session = None;
+            self.device_generation = self.device_generation.wrapping_add(1);
+            self.active_device = Some(Arc::clone(&slot));
+        }
+        while self.registrations.len() >= CACHED_DEVICES {
+            // 正在使用或等待初始化的条目不能被逐出，下一次访问再回收。
+            let Some(index) = self
+                .registrations
+                .iter()
+                .position(|r| Arc::strong_count(r) == 1)
+            else {
+                break;
+            };
+            self.registrations.remove(index);
+        }
+        self.registrations.push_back(Arc::clone(&slot));
+        slot
+    }
 }
 
 impl SharedState {
@@ -121,18 +160,10 @@ impl SharedState {
         }
         let registration = (options.crypto == CryptoType::Xeapi).then(|| {
             let device = cookies.get("deviceId").map_or(device, String::as_str);
-            let Some(state) = &mut state else {
-                return Registration::new(device);
-            };
-            if let Some(slot) = &state.registration
-                && slot.device == device
-            {
-                return Arc::clone(slot);
+            match &mut state {
+                Some(state) => state.registration(device, true),
+                None => self.lock().registration(device, false),
             }
-            let slot = Registration::new(device);
-            state.registration = Some(Arc::clone(&slot));
-            state.session = None;
-            slot
         });
         let session = registration
             .as_ref()
@@ -144,6 +175,7 @@ impl SharedState {
                 epoch,
                 probe,
                 registration,
+                device_generation: state.as_ref().map_or(0, |s| s.device_generation),
                 session,
             },
         )
@@ -173,7 +205,8 @@ impl SharedState {
             state.jar.apply_set_cookie(cookie);
         }
         if let (Some(key), Some(current), Some(request)) =
-            (session, &state.registration, &scope.registration)
+            (session, &state.active_device, &scope.registration)
+            && scope.device_generation == state.device_generation
             && Arc::ptr_eq(current, request)
             && (200..300).contains(&status)
         {

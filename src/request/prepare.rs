@@ -136,10 +136,15 @@ impl ApiClient {
                     .as_ref()
                     .expect("xeapi request binds a device");
                 let device_id = &slot.device;
-                let public_key = slot
-                    .key
-                    .get_or_try_init(|| self.register_key(device_id))
-                    .await?;
+                // 等待其他克隆初始化也消耗本次调用自己的注册期限。取消等待者不取消持有者。
+                let public_key = compio::time::timeout(
+                    self.timeout,
+                    slot.key.get_or_try_init(|| self.register_key(device_id)),
+                )
+                .await
+                .map_err(|_| NcmError::Timeout {
+                    timeout: self.timeout,
+                })??;
 
                 // xeapi 只认安卓客户端身份：非安卓 cookie 换成上游的默认安卓版本。
                 let is_android = cookie_map.get("os").map(String::as_str) == Some("android");

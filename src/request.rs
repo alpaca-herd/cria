@@ -135,7 +135,7 @@ impl ApiClient {
 
     /// 设置单次 API 请求的总 deadline（连接、响应头与完整 body 共用）。
     ///
-    /// 直连和每个上传分块分别计时。注册请求单独计时，前置 token 请求另有 10 秒上限。
+    /// 直连和每个上传分块分别计时。注册阶段（含等待其他克隆）单独计时，前置 token 请求另有 10 秒上限。
     pub fn set_timeout(&mut self, timeout: Duration) {
         self.timeout = timeout;
     }
