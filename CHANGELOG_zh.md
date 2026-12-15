@@ -20,7 +20,8 @@
 
 - CRIA 继续独立维护，当前接口语义主要参考 [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi)。
 - `like` 的 `like`、`dj_program` 的 `asc` 仅接受 `true` / `1` 和 `false` / `0`。缺少必需操作参数、非法歌单导入输入会在请求前返回 `InvalidParam`。
-- 同设备首次并发请求共享注册；更换登录态后旧响应不能覆盖新会话。直连与上传分块也使用单次请求超时设置。
+- 临时 Cookie 请求可复用同设备注册公钥，但不共享登录会话。每个调用者有独立的注册期限；更换账号会中止共享登录态下复合操作的后续步骤。直连与上传分块也使用单次请求超时设置。
+- 上传校验服务端明确返回的字节数，分块 XML 支持 UTF-8 BOM。相关歌单遵循网页编码。歌单导入在编码前检查绝对链接并支持 IPv6 主机。歌曲可用性内外层统一解析业务码。
 
 ### 修复
 

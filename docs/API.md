@@ -32,14 +32,17 @@ let songs = &response.body["result"]["songs"];
 | `cria::ApiResponse::business_code_in(body: &serde_json::Value) -> Option<i64>` | 用相同规则读取子结果，例如播放上报的两条日志。 |
 | `response.require_success() -> Result<()>` | 需要明确成功才能继续时使用；仅 `status=200` 且业务码为 `Some(200)` 才通过。不能替代扫码状态、可用性、重定向或聚合子结果的判断。 |
 
-`301` 对应 `AuthRequired`，`503` 对应 `RateLimited`。网关明文 JSON 解码失败返回 `ResponseDecode`，不回显正文；密文解码失败时会尝试明文 JSON，仍失败可返回 `Crypto`。其他错误包括本地参数错误 `InvalidParam`、传输错误 `Http` 和 `Timeout`。服务端可根据账号、权限和资源状态返回不同数据；不保证每个资源都有可用 URL。
+网关根据业务码映射错误：`301` 对应 `AuthRequired`，`503` 对应 `RateLimited`。直连 HTTP（例如识曲、相关歌单、NOS 上传）遇到非 2xx 状态则返回 `NcmError::Api { code, .. }`，其中 `code` 为 HTTP 状态码，直连 `503` 不会映射为 `RateLimited`。
+
+网关明文 JSON 解码失败返回 `ResponseDecode`，不回显正文；密文解码失败时会尝试明文 JSON，仍失败可返回 `Crypto`。其他错误包括本地参数错误 `InvalidParam`、传输错误 `Http` 和 `Timeout`。服务端可根据账号、权限和资源状态返回不同数据；不保证每个资源都有可用 URL。
 
 ### 客户端与请求选项
 
 - `ApiClient::new(cookie: Option<String>, client: cyper::Client) -> Self`。代理、DNS 和连接池在 `cyper::Client` 上配置。CRIA 显式设置 User-Agent 与 Referer。默认启用 `native-tls`、`gzip`、`brotli`。
 - 克隆共享登录会话。`set_cookie(&str)` 整体替换、`clear_cookie()` 清空；此前发出的请求不会再把旧 Cookie 写回。`cookie() -> Option<String>` 用于持久化会话，`cookie_value(&str) -> Option<String>` 读取单项。一般网关请求会合并响应 `Set-Cookie`，过期项按删除处理。`Query::cookie` 指定的临时 Cookie 不读写客户端登录会话。响应里的 `cookie` 不是完整会话，不要打印登录数据。
-- `device_id() -> &str` 返回当前设备标识，启动后可用 `set_device_id(String)` 恢复持久化的值；`set_anonymous_token(String)` 设置匿名令牌。设备 ID、匿名令牌和超时设置按值克隆，建议先配置再克隆。相同设备的并发首次注册共享请求；更换登录态后不复用旧协商会话。
-- `set_timeout(std::time::Duration)` 设置单次 HTTP 交换的期限，默认 `ApiClient::DEFAULT_TIMEOUT` 为 30 秒。从连接到读取完整正文共用一次期限，直连、上传分块、公钥注册分别计时，不是整个复合流程共用一次。可选前置令牌请求另有 10 秒上限。
+- 使用共享登录态的复合操作（如云盘导入、上传并发布、头像和封面更新）绑定开始时的登录代次。调用 `set_cookie` 或 `clear_cookie` 后，后续步骤在发送前终止并返回 `NcmError::Unknown`。已发出的请求不能撤回；不要自动重试写操作。显式传入临时 Cookie 的操作独立于共享登录态。
+- `device_id() -> &str` 返回当前设备标识，启动后可用 `set_device_id(String)` 恢复持久化的值；`set_anonymous_token(String)` 设置匿名令牌。设备 ID、匿名令牌和超时设置按值克隆，建议先配置再克隆。注册公钥按设备缓存，临时 Cookie 可共用同设备注册，但不读写共享协商会话。更换登录态或切换设备时不复用此前的协商会话。
+- `set_timeout(std::time::Duration)` 设置单次 HTTP 交换的期限，默认 30 秒。从连接到读取完整正文共用一次期限，直连、上传分块、公钥注册分别计时，不是整个复合流程共用一次。等待其他克隆注册也受调用者自己的注册期限约束。可选前置令牌请求另有 10 秒上限。
 - 底层入口为 `pub async fn request(&self, uri: &str, data: serde_json::Value, options: cria::RequestOption) -> Result<ApiResponse>`。`uri` 必须以 `/api/` 开头且后有端点名，`data` 必须是 JSON 对象。`RequestOption::default()` 使用 `CryptoType::Eapi`。与下文 `api` 方法不同，这里直接传 JSON 值，而非编码后的字符串。
 
 ### 写操作的方向参数
@@ -1705,7 +1708,7 @@ let response = client.playlist_hot(&query).await?;
 按 `local` → `link` → `text` 的顺序选择一种来源。`local`、`link` 的空字符串视为未提供；一旦选中，格式错误不回退到其他来源。没有有效来源、JSON 结构或条目不合要求时在请求前返回 `InvalidParam`。
 
 - `local`：非空 JSON 对象数组，如 `[{"name":"海阔天空","artist":"Beyond"}]`。每项的 `name` 必须是非空白字符串；可选的 `artist` 和 `album` 必须为字符串。
-- `link`：非空 JSON 字符串数组，如 `["https://music.163.com/playlist?id=24381616"]`。每项必须是有协议与主机名的绝对链接。
+- `link`：非空 JSON 字符串数组，如 `["https://music.163.com/playlist?id=24381616"]`。每项必须是有协议与主机名的绝对链接。在编码前校验非空主机名，支持方括号包围的 IPv6 地址。
 - `text`：非空白歌曲文本。`link` 和 `text` 由客户端按 `encodeURI` 规则编码；仅这两种方式使用 `playlistName`，省略或全为空白时按本地时间生成 `导入音乐 YYYY/M/D HH:mm:ss`。
 
 `importStarPlaylist=true` 或 `1` 表示导入「我喜欢的音乐」，`false`、`0`、缺省或无法识别的值均为否。
@@ -4102,6 +4105,8 @@ let response = client.cloud_match(&query).await?;
 ```
 
 ### 上传本地音乐并发布到云盘
+
+文件或图片上传收到明确的 `offset`、`size` 时，必须与实际发送的字节数一致，否则中止后续写入。仅返回成功状态、未提供长度的回执仍可使用。
 
 **方法名 :** `cloud`
 

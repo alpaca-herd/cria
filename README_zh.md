@@ -89,10 +89,11 @@ async fn main() -> Result<(), NcmError> {
   `Expires` 视为删除）。`set_cookie` / `clear_cookie` 整体替换或清空会话，此前发出的请求不会把旧 cookie 写回。
   用 `cookie()` 取出会话持久化，用 `cookie_value("MUSIC_U")` 判断是否登录。经 `Query` 传入的 cookie 只作用于该次请求。
 - **设备身份。** `ApiClient::new` 会生成随机设备 ID。请持久化 `device_id()` 并在下次启动时用 `set_device_id` 恢复，
-  再克隆客户端。同一设备并发首次使用时共享注册请求；切换登录态时清除协商会话，临时 cookie 请求不能更新该会话。
+  再克隆客户端。公钥按设备缓存，临时 Cookie 请求可复用同设备公钥，不读写共享协商会话。
+  复合操作中更换共享登录态会中止后续步骤，已经发出的请求不能撤回。
 - **超时。** 每次 HTTP 交换（包括直连、每个上传分块）从连接到完整响应体共用一个期限，默认 `ApiClient::DEFAULT_TIMEOUT`
-  （30 秒），可用 `set_timeout` 调整。超时返回 `NcmError::Timeout`。公钥注册单独计时；可选的前置 token 请求
-  最多等待 10 秒，失败时继续执行原请求。
+  （30 秒），可用 `set_timeout` 调整。超时返回 `NcmError::Timeout`。公钥注册单独计时，包含等待其他克隆的时间。
+  可选的前置 token 请求最多等待 10 秒，失败时继续执行原请求。
 
 ## Cargo features
 

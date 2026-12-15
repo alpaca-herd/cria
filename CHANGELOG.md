@@ -23,7 +23,8 @@ public API. `CHANGELOG_zh.md` carries the same entries in Simplified Chinese.
 
 - CRIA remains independently maintained and now uses [MFC-Creations/NeteaseCloudMusicApi](https://github.com/MFC-Creations/NeteaseCloudMusicApi) as its primary reference for endpoint behavior.
 - `like` on `like` and `asc` on `dj_program` accept only `true` / `1` and `false` / `0`. Missing required actions and invalid playlist imports return `InvalidParam` before sending requests.
-- Concurrent first use shares registration for the active device. Late responses cannot replace a new login session. Direct HTTP calls and upload parts respect the per-request timeout.
+- Clients share device registration keys, not login sessions, with private-cookie requests. Each caller has its own registration deadline. Switching accounts stops subsequent steps in shared-session operations. Direct HTTP calls and upload parts respect the per-request timeout.
+- Uploads check reported byte counts and accept UTF-8 BOMs in multipart XML. Related playlists respect the response charset. Playlist import validates absolute links before encoding, including IPv6 hosts. Music availability uses the same code parser for nested results.
 
 ### Fixed
 

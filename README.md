@@ -101,11 +101,13 @@ revision containing the changes listed under **Unreleased** in [CHANGELOG.md](CH
   stale cookies back. Read `cookie()` to persist the session and `cookie_value("MUSIC_U")` to test for a login.
   A cookie passed through `Query` applies to that request only.
 - **Device identity.** `ApiClient::new` generates a random device ID. Persist `device_id()` and restore it
-  with `set_device_id` before cloning. Concurrent first use shares one registration for the active device.
-  Replacing the login clears the negotiated session; a request with a private cookie cannot update it.
+  with `set_device_id` before cloning. Registration keys are cached per device, including requests with
+  private cookies. Negotiated sessions are not shared with private-cookie requests. Changing the shared
+  login during a compound operation stops subsequent steps. Requests already sent cannot be undone.
 - **Timeouts.** Each HTTP exchange, including a direct call or upload part, has its own connection-to-body
   deadline (`ApiClient::DEFAULT_TIMEOUT`, 30 s, adjustable with `set_timeout`). Expiry returns `NcmError::Timeout`.
-  Key registration is timed separately. The optional token preflight is capped at 10 s and is best effort.
+  Key registration has a separate deadline, including time waiting for a concurrent registration.
+  The optional token preflight is capped at 10 s and is best effort.
 
 ## Cargo features
 
