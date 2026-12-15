@@ -228,6 +228,12 @@ impl SharedState {
         for cookie in cookies {
             state.jar.apply_set_cookie(cookie);
         }
+        // 整组响应头属于同一次提交，身份变更后丢弃旧设备会话及本次协商结果。
+        if state.jar.epoch() != epoch {
+            state.session = None;
+            state.probes = 0;
+            return;
+        }
         if let (Some(key), Some(current), Some(request)) =
             (session, &state.active_device, &scope.registration)
             && scope.device_generation == state.device_generation

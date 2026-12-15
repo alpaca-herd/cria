@@ -133,10 +133,16 @@ impl CookieJar {
                 false
             }
         });
+        let value = value.trim();
+        // 同值续期和普通 cookie 更新不切换登录代次。新增、替换或删除登录身份时，
+        // 与显式 set_cookie 一样使在途的旧操作失效。
+        if name == "MUSIC_U" && self.get(name) != (!expired).then_some(value) {
+            self.epoch = self.epoch.wrapping_add(1);
+        }
         if expired {
             self.entries.retain(|(existing, _)| existing != name);
         } else {
-            self.upsert(name, value.trim());
+            self.upsert(name, value);
         }
     }
 

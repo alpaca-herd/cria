@@ -189,6 +189,8 @@ async fn multipart_http_and_embedded_xml_errors_do_not_reach_precheck() {
             "200 OK",
             "\u{feff}<Error><Message>never-print-this</Message></Error>",
         ),
+        ("200 OK", "\u{feff}"),
+        ("200 OK", "\u{feff} \r\n"),
         ("200 OK", r#"{"offset":0}"#),
         (
             "200 OK",

@@ -40,7 +40,7 @@ let songs = &response.body["result"]["songs"];
 
 - `ApiClient::new(cookie: Option<String>, client: cyper::Client) -> Self`。代理、DNS 和连接池在 `cyper::Client` 上配置。CRIA 显式设置 User-Agent 与 Referer。默认启用 `native-tls`、`gzip`、`brotli`。
 - 克隆共享登录会话。`set_cookie(&str)` 整体替换、`clear_cookie()` 清空；此前发出的请求不会再把旧 Cookie 写回。`cookie() -> Option<String>` 用于持久化会话，`cookie_value(&str) -> Option<String>` 读取单项。一般网关请求会合并响应 `Set-Cookie`，过期项按删除处理。`Query::cookie` 指定的临时 Cookie 不读写客户端登录会话。响应里的 `cookie` 不是完整会话，不要打印登录数据。
-- 使用共享登录态的复合操作（如云盘导入、上传并发布、头像和封面更新）绑定开始时的登录代次。调用 `set_cookie` 或 `clear_cookie` 后，后续步骤在发送前终止并返回 `NcmError::Unknown`。已发出的请求不能撤回；不要自动重试写操作。显式传入临时 Cookie 的操作独立于共享登录态。
+- 使用共享登录态的复合操作（如云盘导入、上传并发布、头像和封面更新）绑定开始时的登录代次。调用 `set_cookie`、`clear_cookie`，或网关响应更换、增删 `MUSIC_U` 后，后续步骤在发送前终止并返回 `NcmError::Unknown`。已发出的请求不能撤回；不要自动重试写操作。显式传入临时 Cookie 的操作独立于共享登录态。
 - `device_id() -> &str` 返回当前设备标识，启动后可用 `set_device_id(String)` 恢复持久化的值；`set_anonymous_token(String)` 设置匿名令牌。设备 ID、匿名令牌和超时设置按值克隆，建议先配置再克隆。注册公钥按设备缓存，临时 Cookie 可共用同设备注册，但不读写共享协商会话。更换登录态或切换设备时不复用此前的协商会话。
 - `set_timeout(std::time::Duration)` 设置单次 HTTP 交换的期限，默认 30 秒。从连接到读取完整正文共用一次期限，直连、上传分块、公钥注册分别计时，不是整个复合流程共用一次。等待其他克隆注册也受调用者自己的注册期限约束。可选前置令牌请求另有 10 秒上限。
 - 底层入口为 `pub async fn request(&self, uri: &str, data: serde_json::Value, options: cria::RequestOption) -> Result<ApiResponse>`。`uri` 必须以 `/api/` 开头且后有端点名，`data` 必须是 JSON 对象。`RequestOption::default()` 使用 `CryptoType::Eapi`。与下文 `api` 方法不同，这里直接传 JSON 值，而非编码后的字符串。

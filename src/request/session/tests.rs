@@ -42,6 +42,45 @@ fn stale_device_and_account_results_cannot_restore_previous_session() {
 }
 
 #[test]
+fn login_cookie_replacement_and_expiry_invalidate_pending_writes_and_negotiated_state() {
+    let shared = SharedState::default();
+    shared.replace("MUSIC_U=first");
+    let (_, old) = shared.begin(&xeapi(), "device", None).unwrap();
+    let epoch = shared.epoch();
+    shared.commit(
+        &old,
+        200,
+        &["MUSIC_U=first; Path=/".into(), "ordinary=new".into()],
+        Some(("session".into(), "key".into())),
+    );
+    assert_eq!(shared.epoch(), epoch);
+    assert!(
+        shared
+            .begin(&xeapi(), "device", Some(epoch))
+            .unwrap()
+            .1
+            .session()
+            .is_some()
+    );
+    shared.commit(
+        &old,
+        200,
+        &["MUSIC_U=second".into(), "ordinary=updated".into()],
+        Some(("old".into(), "key".into())),
+    );
+    assert!(shared.begin(&xeapi(), "device", Some(epoch)).is_err());
+    shared.commit(&old, 200, &["MUSIC_U=late".into()], None);
+    assert_eq!(shared.value("MUSIC_U").as_deref(), Some("second"));
+    assert_eq!(shared.value("ordinary").as_deref(), Some("updated"));
+    let (_, fresh) = shared.begin(&xeapi(), "device", None).unwrap();
+    assert!(fresh.session().is_none());
+    let epoch = shared.epoch();
+    shared.commit(&fresh, 200, &["MUSIC_U=; Max-Age=0".into()], None);
+    assert!(shared.value("MUSIC_U").is_none());
+    assert!(shared.begin(&xeapi(), "device", Some(epoch)).is_err());
+}
+
+#[test]
 fn explicit_cookie_does_not_consume_or_replace_a_shared_session() {
     let shared = SharedState::default();
     let (_, initial) = shared.begin(&xeapi(), "a", None).unwrap();

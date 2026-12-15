@@ -218,7 +218,8 @@ impl ApiClient {
             multipart_result(body, "CompleteMultipartUploadResult")?;
             Ok(())
         } else {
-            check_nos_body(body, size)
+            // 只有 XML 使用去 BOM 的正文；仅含 BOM 的非空畸形回执必须被拒绝。
+            check_nos_body(complete.body(), size)
         }
     }
 }

@@ -81,8 +81,9 @@ fn import_data(query: &Query) -> Result<Value> {
             // 在原始 URI 上验证 authority；不能用经 encodeURI 转义过的 IPv6 方括号判断主机。
             // URL 解析器会宽松修复 https:///path 等链接，所以还需显式要求非空 authority。
             let authority = link
-                .split_once("://")
-                .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default());
+                .split_once(':')
+                .and_then(|(_, rest)| rest.strip_prefix("//"))
+                .and_then(|rest| rest.split(['/', '?', '#']).next());
             if authority.is_none_or(|host| host.is_empty() || host.contains(['\\', ' ']))
                 || link.trim() != link
                 || link.chars().any(char::is_control)

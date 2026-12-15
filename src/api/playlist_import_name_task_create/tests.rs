@@ -102,6 +102,7 @@ async fn invalid_imports_do_not_send_even_one_request() {
             "link",
             r#"["https://example.org/valid", "https://:443/playlist"]"#,
         ),
+        ("link", r#"["https:/playlist?next=https://example.org"]"#),
         ("link", r#"["https:///playlist"]"#),
         ("link", r#"["https://user@/playlist"]"#),
         ("link", r#"["https://[::1/playlist"]"#),

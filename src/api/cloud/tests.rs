@@ -289,14 +289,14 @@ async fn replacing_login_between_steps_stops_gateway_and_direct_writes() {
                     .unwrap();
             }
         });
-        client.set_cookie("owner=before");
+        client.set_cookie("MUSIC_U=before");
         let sibling = client.clone();
         let changed = compio::runtime::spawn(async move {
             compio::runtime::spawn_blocking(move || received.recv().unwrap())
                 .await
                 .unwrap();
             sibling.clear_cookie();
-            sibling.set_cookie("owner=after");
+            sibling.set_cookie("MUSIC_U=after");
             release.send(()).unwrap();
         });
         let q = query()
@@ -334,7 +334,7 @@ async fn replacing_login_between_steps_stops_gateway_and_direct_writes() {
                     .await
             }
             7 => client.cloud_upload_token(&q).await,
-            _ => client.cloud_import(&q.cookie("owner=private")).await,
+            _ => client.cloud_import(&q.cookie("MUSIC_U=private")).await,
         };
         changed.await.unwrap();
         if private {
@@ -356,6 +356,13 @@ async fn replacing_login_between_steps_stops_gateway_and_direct_writes() {
                 .unwrap()
                 .starts_with("POST /eapi/cloud/pub/v2 ")
         );
-        assert_eq!(client.cookie_value("owner").as_deref(), Some("after"));
+        if private {
+            for head in &calls[..2] {
+                assert!(head.contains("MUSIC_U=private"));
+                assert!(!head.contains("MUSIC_U=after") && !head.contains("MUSIC_U=before"));
+            }
+        }
+        assert!(calls.last().unwrap().contains("MUSIC_U=after"));
+        assert_eq!(client.cookie_value("MUSIC_U").as_deref(), Some("after"));
     }
 }
