@@ -1,77 +1,132 @@
 use super::Query;
-use crate::error::Result;
-/// 歌单导入 - 元数据/文字/链接导入
-/// 对应 Node.js module/playlist_import_name_task_create.js
+use crate::error::{NcmError, Result};
 use crate::request::{ApiClient, ApiResponse, CryptoType};
-use serde_json::json;
+use chrono::Local;
+use http::Uri;
+use serde::Serialize;
+use serde_json::{Map, Value, json};
 
 impl ApiClient {
     /// 歌单导入 - 元数据/文字/链接导入
-    /// 对应 /playlist/import/name/task/create
+    /// 对应 Node.js module/playlist_import_name_task_create.js（/playlist/import/name/task/create）
     pub async fn playlist_import_name_task_create(&self, query: &Query) -> Result<ApiResponse> {
-        let import_star_playlist = query.get_or("importStarPlaylist", "false");
-
-        let data = if let Some(local) = query.get("local") {
-            // 元数据导入
-            let local_parsed: Vec<serde_json::Value> =
-                serde_json::from_str(local).unwrap_or_default();
-            let multi_songs: Vec<serde_json::Value> = local_parsed
-                .iter()
-                .map(|e| {
-                    json!({
-                        "songName": e.get("name").and_then(|v| v.as_str()).unwrap_or(""),
-                        "artistName": e.get("artist").and_then(|v| v.as_str()).unwrap_or(""),
-                        "albumName": e.get("album").and_then(|v| v.as_str()).unwrap_or("")
-                    })
-                })
-                .collect();
-            json!({
-                "importStarPlaylist": import_star_playlist,
-                "multiSongs": serde_json::to_string(&multi_songs).unwrap_or_default()
-            })
-        } else {
-            let playlist_name = query.get_or("playlistName", "");
-
-            let songs = if let Some(text) = query.get("text") {
-                // 文字导入
-                let url = format!("rpc://playlist/import?text={}", text);
-                serde_json::to_string(&json!([{
-                    "name": playlist_name,
-                    "type": "",
-                    "url": url
-                }]))
-                .unwrap_or_default()
-            } else if let Some(link) = query.get("link") {
-                // 链接导入
-                let links: Vec<String> = serde_json::from_str(link).unwrap_or_default();
-                let entries: Vec<serde_json::Value> = links
-                    .iter()
-                    .map(|e| {
-                        json!({
-                            "name": playlist_name,
-                            "type": "",
-                            "url": e
-                        })
-                    })
-                    .collect();
-                serde_json::to_string(&entries).unwrap_or_default()
-            } else {
-                String::new()
-            };
-
-            json!({
-                "importStarPlaylist": import_star_playlist,
-                "playlistName": playlist_name,
-                "taskIdForLog": "",
-                "songs": songs
-            })
-        };
-
         self.request(
             "/api/playlist/import/name/task/create",
-            data,
+            import_data(query)?,
             query.to_option(CryptoType::default()),
         )
         .await
     }
 }
+
+fn import_data(query: &Query) -> Result<Value> {
+    let starred = query.get_bool("importStarPlaylist", false);
+    // 上游优先使用 local；非元数据导入时，link 会覆盖 text。
+    if let Some(local) = query.get("local").filter(|s| !s.is_empty()) {
+        let mut songs: Vec<Map<String, Value>> = serde_json::from_str(local)
+            .map_err(|_| NcmError::InvalidParam("local 必须是歌曲对象数组".into()))?;
+        if songs.is_empty() {
+            return Err(NcmError::InvalidParam("local 不能为空数组".into()));
+        }
+        for song in &mut songs {
+            let name = song.remove("name");
+            let artist = song.remove("artist");
+            let album = song.remove("album");
+            song.clear();
+            let name = name
+                .filter(|name| name.as_str().is_some_and(|s| !s.trim().is_empty()))
+                .ok_or_else(|| NcmError::InvalidParam("local.name 必须是非空字符串".into()))?;
+            song.insert("songName".into(), name);
+            for (key, value) in [("artistName", artist), ("albumName", album)] {
+                if let Some(value) = value {
+                    if !value.is_string() {
+                        return Err(NcmError::InvalidParam(
+                            "local.artist 和 album 必须是字符串".into(),
+                        ));
+                    }
+                    song.insert(key.into(), value);
+                }
+            }
+        }
+        return Ok(json!({
+            "importStarPlaylist": starred,
+            "multiSongs": serde_json::to_string(&songs)?
+        }));
+    }
+
+    let default_name;
+    let name = match query.get("playlistName").filter(|s| !s.trim().is_empty()) {
+        Some(name) => name,
+        None => {
+            // 固定本地日期格式，避免依赖运行环境的区域设置。
+            default_name = Local::now()
+                .format("导入音乐 %Y/%-m/%-d %H:%M:%S")
+                .to_string();
+            &default_name
+        }
+    };
+    let entry = |url| ImportEntry {
+        name,
+        kind: "",
+        url,
+    };
+    let songs = if let Some(link) = query.get("link").filter(|s| !s.is_empty()) {
+        let links: Vec<String> = serde_json::from_str(link)
+            .map_err(|_| NcmError::InvalidParam("link 必须是链接字符串数组".into()))?;
+        if links.is_empty() {
+            return Err(NcmError::InvalidParam("link 不能为空数组".into()));
+        }
+        let mut entries = Vec::with_capacity(links.len());
+        for link in links {
+            let url = encode_uri(&link);
+            if !url
+                .parse::<Uri>()
+                .is_ok_and(|uri| uri.scheme().is_some() && uri.host().is_some())
+            {
+                return Err(NcmError::InvalidParam("link 中必须是有效的链接".into()));
+            }
+            entries.push(entry(url));
+        }
+        serde_json::to_string(&entries)?
+    } else {
+        let text = query
+            .get("text")
+            .filter(|s| !s.trim().is_empty())
+            .ok_or_else(|| NcmError::InvalidParam("请提供 local、link 或非空 text".into()))?;
+        let url = format!("rpc://playlist/import?text={}", encode_uri(text));
+        serde_json::to_string(&[entry(url)])?
+    };
+    Ok(json!({
+        "importStarPlaylist": starred,
+        "playlistName": name,
+        "taskIdForLog": "",
+        "songs": songs
+    }))
+}
+
+#[derive(Serialize)]
+struct ImportEntry<'a> {
+    name: &'a str,
+    #[serde(rename = "type")]
+    kind: &'static str,
+    url: String,
+}
+
+// JS encodeURI 保留 URI 分隔符，与编码单个查询参数的 encodeURIComponent 不同。
+fn encode_uri(input: &str) -> String {
+    const HEX: &[u8] = b"0123456789ABCDEF";
+    let mut output = String::with_capacity(input.len());
+    for byte in input.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-_.!~*'();,/?:@&=+$#".contains(&byte) {
+            output.push(char::from(byte));
+        } else {
+            output.push('%');
+            output.push(char::from(HEX[(byte >> 4) as usize]));
+            output.push(char::from(HEX[(byte & 15) as usize]));
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests;
