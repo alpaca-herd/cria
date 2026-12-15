@@ -3,7 +3,7 @@ use crate::error::Result;
 /// 对应 Node.js module/related_playlist.js
 ///
 /// 注意：此接口通过抓取网页 HTML 获取数据，不使用标准 API 请求。
-use crate::request::{ApiClient, ApiResponse, direct_request_headers};
+use crate::request::{ApiClient, ApiResponse};
 use regex_lite::Regex;
 use serde_json::json;
 
@@ -14,14 +14,9 @@ impl ApiClient {
         let id = query.get_or("id", "0");
         let url = format!("https://music.163.com/playlist?id={}", id);
 
-        let resp = self
-            .client
-            .get(&url)?
-            .headers(direct_request_headers())
-            .send()
-            .await?;
-        let status = resp.status().as_u16() as i64;
-        let html = resp.text().await?;
+        let resp = self.direct(self.client.get(&url)?).await?;
+        let status = i64::from(resp.status().as_u16());
+        let html = String::from_utf8_lossy(resp.body());
 
         let pattern = Regex::new(
             r#"<div class="cver u-cover u-cover-3">[\s\S]*?<img src="([^"]+)">[\s\S]*?<a class="sname f-fs1 s-fc0" href="([^"]+)"[^>]*>([^<]+?)</a>[\s\S]*?<a class="nm nm f-thide s-fc3" href="([^"]+)"[^>]*>([^<]+?)</a>"#,

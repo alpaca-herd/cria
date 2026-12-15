@@ -13,6 +13,9 @@ pub mod error;
 pub mod request;
 pub mod util;
 
+#[cfg(test)]
+mod test_http;
+
 pub use api::Query;
 pub use error::NcmError;
 pub use request::{ApiClient, ApiResponse, CryptoType, RequestOption};

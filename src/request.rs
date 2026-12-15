@@ -22,7 +22,9 @@ static ANTI_CHEAT_TOKEN_REGEX: LazyLock<regex_lite::Regex> =
     LazyLock::new(|| regex_lite::Regex::new(r#"null\(\[(\d+),\d+,"([^"]+)"\]\)"#).unwrap());
 
 mod response;
+mod transport;
 use response::{decode_response_body, response_from_body};
+pub(crate) use transport::direct_request_headers;
 
 /// WNMCID：上游每个进程生成一次，与账号和设备无关，保持进程级。
 static WNMCID: LazyLock<String> = LazyLock::new(generate_wnmcid);
@@ -95,20 +97,6 @@ fn header_value(s: &str) -> HeaderValue {
             .collect();
         HeaderValue::from_str(&safe).unwrap_or_else(|_| HeaderValue::from_static(""))
     })
-}
-
-/// 非 API 网关的直连请求（易盾 token、NOS 上传、网页抓取、听歌识曲）的基础请求头。
-///
-/// cyper 只在请求未带同名头时才补注入 client 的默认头，所以库发出的每个请求都显式
-/// 设置 UA 与 Referer，请求特征不随调用方 client 的配置变化。
-pub(crate) fn direct_request_headers() -> HeaderMap {
-    let mut headers = HeaderMap::new();
-    headers.insert(
-        USER_AGENT,
-        HeaderValue::from_static(choose_user_agent("weapi", "pc")),
-    );
-    headers.insert(REFERER, HeaderValue::from_static(WEB_REFERER));
-    headers
 }
 
 fn api_endpoint(uri: &str) -> Result<&str> {
@@ -191,6 +179,8 @@ pub struct ApiClient {
     /// 单次 API 请求从发送到完整读取 body 的总 deadline
     timeout: Duration,
     shared: Arc<SharedState>,
+    #[cfg(test)]
+    pub(crate) test_origin: Option<String>,
 }
 
 impl ApiClient {
@@ -206,6 +196,8 @@ impl ApiClient {
             device_id: generate_device_id(),
             timeout: Self::DEFAULT_TIMEOUT,
             shared: Arc::default(),
+            #[cfg(test)]
+            test_origin: None,
         };
         if let Some(cookie) = cookie {
             api.set_cookie(&cookie);
@@ -266,6 +258,17 @@ impl ApiClient {
         data: Value,
         options: RequestOption,
     ) -> Result<ApiResponse> {
+        self.request_with_headers(uri, data, options, HeaderMap::new())
+            .await
+    }
+
+    pub(crate) async fn request_with_headers(
+        &self,
+        uri: &str,
+        data: Value,
+        options: RequestOption,
+        mut headers: HeaderMap,
+    ) -> Result<ApiResponse> {
         let timeout = self.timeout;
         let endpoint = api_endpoint(uri)?;
         if !data.is_object() {
@@ -278,7 +281,6 @@ impl ApiClient {
         } else {
             options.crypto.clone()
         };
-        let mut headers = HeaderMap::new();
         // weapi 下面会换成自己的 Referer；其余加密方式沿用网页端 Referer。
         headers.insert(REFERER, HeaderValue::from_static(WEB_REFERER));
         // 上游每次实时获取、不缓存；获取失败时与上游一致发送空 token
@@ -647,47 +649,33 @@ impl ApiClient {
             HeaderValue::from_static(content_type),
         );
 
-        // One budget covers connection, response headers and the entire body.
-        // Decode/business errors remain outside the network timeout boundary.
-        let (status_code, resp_cookies, xeapi_session, bytes) =
-            compio::time::timeout(timeout, async {
-                let response = self
-                    .client
-                    .post(&url)?
-                    .headers(headers)
-                    .body(body)
-                    .send()
-                    .await?;
-
-                // 处理响应 cookie
-                let resp_cookies: Vec<String> = response
-                    .headers()
-                    .get_all("set-cookie")
-                    .iter()
-                    .filter_map(|v| v.to_str().ok())
-                    .map(|s| {
-                        // 移除 Domain 属性
-                        DOMAIN_REGEX.replace_all(s, "").to_string()
-                    })
-                    .collect();
-
-                // xeapi 服务端下发的会话，之后的请求用 sskey 作动态密钥
-                let header_text = |name: &str| {
-                    response
-                        .headers()
-                        .get(name)
-                        .and_then(|value| value.to_str().ok())
-                        .filter(|value| !value.is_empty())
-                        .map(str::to_string)
-                };
-                let xeapi_session = header_text("x-encr-ssid").zip(header_text("x-encr-sskey"));
-
-                let status_code = response.status().as_u16() as i64;
-                let bytes = response.bytes().await?;
-                Ok::<_, NcmError>((status_code, resp_cookies, xeapi_session, bytes))
+        let request = self.client.post(&url)?.headers(headers).body(body);
+        let response = self.exchange(request, timeout).await?;
+        // 处理响应 cookie
+        let resp_cookies: Vec<String> = response
+            .headers()
+            .get_all("set-cookie")
+            .iter()
+            .filter_map(|v| v.to_str().ok())
+            .map(|s| {
+                // 移除 Domain 属性
+                DOMAIN_REGEX.replace_all(s, "").to_string()
             })
-            .await
-            .map_err(|_| NcmError::Timeout { timeout })??;
+            .collect();
+
+        // xeapi 服务端下发的会话，之后的请求用 sskey 作动态密钥
+        let header_text = |name: &str| {
+            response
+                .headers()
+                .get(name)
+                .and_then(|value| value.to_str().ok())
+                .filter(|value| !value.is_empty())
+                .map(str::to_string)
+        };
+        let xeapi_session = header_text("x-encr-ssid").zip(header_text("x-encr-sskey"));
+
+        let status_code = response.status().as_u16() as i64;
+        let bytes = response.into_body();
 
         // 即使本次回包没有 Set-Cookie，也要计入成功送达的 NMTID 探测。
         if let Some(epoch) = jar_epoch
@@ -725,22 +713,23 @@ impl ApiClient {
     /// 上游的 v2 需在浏览器环境运行易盾 Watchman JS，原生客户端无法复现；
     /// v3 同为易盾为网易云签发的实时 token，失败时返回空串。
     async fn anti_cheat_token(&self) -> String {
-        let fetch = async {
-            let body = self
-                .client
-                .get(ANTI_CHEAT_TOKEN_URL)?
-                .headers(direct_request_headers())
-                .send()
-                .await?
-                .text()
-                .await?;
-            Ok::<_, NcmError>(body)
+        let Ok(request) = self.client.get(ANTI_CHEAT_TOKEN_URL) else {
+            return String::new();
         };
-        let Ok(Ok(body)) = compio::time::timeout(ANTI_CHEAT_TOKEN_TIMEOUT, fetch).await else {
+        let Ok(response) = self
+            .exchange(
+                request.headers(direct_request_headers()),
+                self.timeout.min(ANTI_CHEAT_TOKEN_TIMEOUT),
+            )
+            .await
+        else {
+            return String::new();
+        };
+        let Ok(body) = std::str::from_utf8(response.body()) else {
             return String::new();
         };
         ANTI_CHEAT_TOKEN_REGEX
-            .captures(&body)
+            .captures(body)
             .filter(|captures| &captures[1] == "200")
             .map(|captures| captures[2].to_string())
             .unwrap_or_default()
@@ -791,18 +780,12 @@ impl ApiClient {
             );
         }
 
-        let bytes = compio::time::timeout(timeout, async {
-            let response = self
-                .client
-                .post(format!("{API_DOMAIN}/api/bsr/sk/get"))?
-                .headers(headers)
-                .body(body)
-                .send()
-                .await?;
-            Ok::<_, NcmError>(response.bytes().await?)
-        })
-        .await
-        .map_err(|_| NcmError::Timeout { timeout })??;
+        let request = self
+            .client
+            .post(format!("{API_DOMAIN}/api/bsr/sk/get"))?
+            .headers(headers)
+            .body(body);
+        let bytes = self.exchange(request, timeout).await?.into_body();
         let response: Value = serde_json::from_slice(&bytes)
             .map_err(|source| NcmError::response_decode("xeapi key", bytes.len(), source))?;
 

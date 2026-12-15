@@ -404,3 +404,21 @@ async fn response_started_before_logout_does_not_restore_session() {
 
     assert_eq!(api.cookie(), None);
 }
+
+#[compio::test]
+async fn direct_failure_is_not_a_successful_empty_result() {
+    for audio in [true, false] {
+        let (api, server) = crate::test_http::serve(vec![("503 Unavailable", "", "{}")]);
+        let query = crate::Query::new().param("id", "12");
+        let result = if audio {
+            api.audio_match(&query).await
+        } else {
+            api.related_playlist(&query).await
+        };
+        assert!(matches!(result, Err(NcmError::Api { code: 503, .. })));
+        let requests = server.join().unwrap();
+        let req = requests[0].to_lowercase();
+        assert!(req.contains("user-agent:"));
+        assert!(req.contains("referer: https://music.163.com/"));
+    }
+}

@@ -37,6 +37,7 @@ brotli = ["cyper/brotli"]
 
 [dependencies]
 http = "1.5"
+bytes = "1"
 cyper = { version = "0.9", default-features = false, features = ["json"] }
 compio = { version = "0.19", features = ["time"] }
 serde = { version = "1", features = ["derive"] }
