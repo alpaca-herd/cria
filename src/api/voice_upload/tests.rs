@@ -53,6 +53,10 @@ fn multipart_ids_must_belong_to_a_successful_initialization() {
         ));
     }
     assert_eq!(multipart_id(INIT.as_bytes()).unwrap(), "a%2Bb%2F%3D");
+    assert_eq!(
+        multipart_id(format!("\u{feff}{INIT}").as_bytes()).unwrap(),
+        "a%2Bb%2F%3D"
+    );
 }
 
 #[test]
@@ -112,7 +116,11 @@ async fn cover_then_voice_keeps_grants_separate_and_scopes_gateway_headers() {
         ("200 OK", "", GRANT),
         ("200 OK", "", INIT),
         ("200 OK", "ETag: block-1\r\n", ""),
-        ("200 OK", "", COMPLETE),
+        (
+            "200 OK",
+            "",
+            "\u{feff}<?xml version=\"1.0\"?><CompleteMultipartUploadResult><ETag>ok</ETag></CompleteMultipartUploadResult>",
+        ),
         ("200 OK", "", SUCCESS),
         ("200 OK", "", r#"{"code":200,"data":{"voiceId":100}}"#),
         ("200 OK", "", SUCCESS),
@@ -177,6 +185,11 @@ async fn cover_then_voice_keeps_grants_separate_and_scopes_gateway_headers() {
 async fn multipart_http_and_embedded_xml_errors_do_not_reach_precheck() {
     for (status, body) in [
         ("403 Forbidden", "never-print-this"),
+        (
+            "200 OK",
+            "\u{feff}<Error><Message>never-print-this</Message></Error>",
+        ),
+        ("200 OK", r#"{"offset":0}"#),
         (
             "200 OK",
             "<Error><Message>never-print-this</Message></Error>",

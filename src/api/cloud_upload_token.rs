@@ -109,6 +109,7 @@ impl ApiClient {
         data: Vec<u8>,
         mime: HeaderValue,
     ) -> Result<()> {
+        let size = data.len();
         let grant = self.cloud_storage_grant(query, file).await?;
         let object = NosObject::parse(&grant)?;
         let url = self.cloud_upload_url(object.key).await?;
@@ -121,6 +122,6 @@ impl ApiClient {
             .header("Content-Length", data.len().to_string())?
             .body(data);
         let response = self.direct(request).await?;
-        check_nos_body(response.body())
+        check_nos_body(response.body(), size)
     }
 }

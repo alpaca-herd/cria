@@ -182,10 +182,12 @@ impl ApiClient {
             )
             .await?;
         let upload_id = multipart_id(init.body())?;
+        let size = data.len();
         let mut xml = String::from("<CompleteMultipartUpload>");
         for (index, start) in (0..data.len()).step_by(part_size).enumerate() {
             let number = index + 1;
             let chunk = data.slice(start..(start + part_size).min(data.len()));
+            let part_size = chunk.len();
             let part = self
                 .direct(
                     self.client
@@ -195,7 +197,7 @@ impl ApiClient {
                         .body(chunk),
                 )
                 .await?;
-            check_nos_body(part.body())?;
+            check_nos_body(part.body(), part_size)?;
             append_part(&mut xml, number, part.headers())?;
         }
         drop(data);
@@ -211,12 +213,12 @@ impl ApiClient {
             )
             .await?;
         // NOS 可能先返回 HTTP 200，再在 XML 中报告合并失败。
-        let body = complete.body().trim_ascii();
+        let body = xml_bytes(complete.body());
         if body.starts_with(b"<") {
             multipart_result(body, "CompleteMultipartUploadResult")?;
             Ok(())
         } else {
-            check_nos_body(body)
+            check_nos_body(body, size)
         }
     }
 }
@@ -236,8 +238,15 @@ fn multipart_result<'a>(body: &'a [u8], expected: &str) -> Result<Document<'a>> 
     Ok(doc)
 }
 
+fn xml_bytes(body: &[u8]) -> &[u8] {
+    let body = body.trim_ascii();
+    body.strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(body)
+        .trim_ascii_start()
+}
+
 fn multipart_id(body: &[u8]) -> Result<String> {
-    let doc = multipart_result(body, "InitiateMultipartUploadResult")?;
+    let doc = multipart_result(xml_bytes(body), "InitiateMultipartUploadResult")?;
     let mut ids = doc
         .root_element()
         .children()

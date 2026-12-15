@@ -197,6 +197,10 @@ async fn missing_grants_or_incomplete_transport_cannot_publish() {
         ),
         (vec![CHECK, RESOURCE, GRANT, r#"{"upload":[]}"#], "LBS"),
         (vec![CHECK, RESOURCE, GRANT, LBS, FAILURE], "NOS"),
+        (
+            vec![CHECK, RESOURCE, GRANT, LBS, r#"{"offset":0}"#],
+            "offset",
+        ),
     ] {
         let script = steps.iter().map(|&s| ("200 OK", "", s)).collect();
         let (client, server) = serve(script);

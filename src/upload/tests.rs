@@ -102,3 +102,37 @@ async fn picture_must_have_a_doc_id_and_successful_http_and_business_receipts() 
         1
     );
 }
+
+#[test]
+fn all_explicit_nos_lengths_must_match_the_sent_bytes() {
+    for body in [r#"{"size":3,"offset":"3"}"#, r#"{"code":200}"#, ""] {
+        super::check_nos_body(body.as_bytes(), 3).unwrap();
+    }
+    for body in [
+        r#"{"size":3,"offset":"1"}"#,
+        r#"{"offset":3,"size":"0"}"#,
+        r#"{"size":null}"#,
+        r#"{"offset":-1}"#,
+        r#"{"size":"bad"}"#,
+        r#"{"size":4}"#,
+    ] {
+        assert!(matches!(
+            super::check_nos_body(body.as_bytes(), 3),
+            Err(NcmError::Unknown(_))
+        ));
+    }
+}
+
+#[compio::test]
+async fn incomplete_picture_is_not_applied() {
+    let (client, server) = serve(vec![
+        ("200 OK", "", PICTURE),
+        ("200 OK", "", r#"{"code":200,"size":"0"}"#),
+    ]);
+    let err = client
+        .avatar_upload(&Query::new(), vec![1, 2])
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("size"));
+    assert_eq!(server.join().unwrap().len(), 2);
+}

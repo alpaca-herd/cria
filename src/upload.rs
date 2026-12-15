@@ -93,7 +93,7 @@ impl<'a> NosObject<'a> {
 }
 
 /// NOS 可以只回 HTTP 状态或 offset 等传输信息；若明确给出业务状态，不能忽略失败。
-pub(crate) fn check_nos_body(body: &[u8]) -> Result<()> {
+pub(crate) fn check_nos_body(body: &[u8], expected_bytes: usize) -> Result<()> {
     if body.trim_ascii().is_empty() {
         return Ok(());
     }
@@ -105,6 +105,17 @@ pub(crate) fn check_nos_body(body: &[u8]) -> Result<()> {
         || (result.get("code").is_some() && ApiResponse::business_code_in(&result) != Some(200))
     {
         return Err(NcmError::Unknown("NOS 上传失败".into()));
+    }
+    // 只返回状态码的节点仍可用；若同时返回两个长度，两者都必须匹配。
+    for field in ["offset", "size"] {
+        if let Some(value) = result.get(field) {
+            let bytes = value.as_u64().or_else(|| value.as_str()?.parse().ok());
+            if bytes != Some(expected_bytes as u64) {
+                return Err(NcmError::Unknown(format!(
+                    "NOS 上传回执 {field} 与实际字节数不符"
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -119,6 +130,7 @@ impl ApiClient {
         mimetype: Option<&str>,
     ) -> Result<ApiResponse> {
         let mime = file_type(name, &data, mimetype, "image/jpeg")?;
+        let size = data.len();
         let allocation = checked(
             self.request(
                 "/api/nos/token/alloc",
@@ -152,7 +164,7 @@ impl ApiClient {
                     .body(data),
             )
             .await?;
-        check_nos_body(response.body())?;
+        check_nos_body(response.body(), size)?;
         Ok(ApiResponse {
             status: 200,
             body: json!({
