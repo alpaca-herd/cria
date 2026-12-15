@@ -42,7 +42,7 @@ crates.io 包名为 **`cria-api`**，代码中的导入名为 **`cria`**：
 
 ```toml
 [dependencies]
-cria-api = "0.1"
+cria-api = "0.1.2"
 cyper = "0.9"
 compio = { version = "0.19", features = ["macros"] }
 ```
@@ -79,7 +79,7 @@ async fn main() -> Result<(), NcmError> {
 连续翻页时只调用一次 `playlist_detail`，用 `PlaylistSnapshot::from_detail(&response)` 建立快照，随后调用
 `playlist_tracks_page(&snapshot, offset, limit, &query)`，刷新时重建快照。单次取页可用 `playlist_track_all`。
 除独立上传步骤外，还提供 `cloud`、`cloud_upload_token`、`cloud_upload_complete` 和 `playlist_cover_update_with_image`。
-使用这些新增能力需要包含[未发布变更](CHANGELOG_zh.md)的源码版本。
+这些新增能力自 [0.1.2](CHANGELOG_zh.md) 起可用。
 
 ## 客户端约定
 
@@ -107,7 +107,7 @@ async fn main() -> Result<(), NcmError> {
 
 ## 项目状态
 
-- 最近发布版本 `0.1.1`，已发布到 [crates.io](https://crates.io/crates/cria-api)；API 文档见 [docs.rs](https://docs.rs/cria-api)。
+- 最近发布版本 `0.1.2`，已发布到 [crates.io](https://crates.io/crates/cria-api)；API 文档见 [docs.rs](https://docs.rs/cria-api)。
 - 版本在 GitHub 上打 tag，由 CI 发布到 crates.io；变更见 [CHANGELOG_zh.md](CHANGELOG_zh.md) 与 [GitHub Releases](https://github.com/alpaca-herd/cria/releases)。
 - 与参考实现的差异及有意不移植的模块见[贡献指南](CONTRIBUTING_zh.md)。
 - 集成测试使用本地 TCP 服务，不会访问真实服务。

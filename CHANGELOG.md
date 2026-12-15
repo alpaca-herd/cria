@@ -13,6 +13,10 @@ public API. `CHANGELOG_zh.md` carries the same entries in Simplified Chinese.
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+**Upgrading from 0.1.1:** Pass the required action explicitly for writes. For `like` and `asc`, use `true`, `false`, `1` or `0` instead of an empty string. Check the business code rather than relying on the compatibility `status` alone.
+
 ### Added
 
 - Read numeric and string business codes with `ApiResponse::business_code()` and `business_code_in()`. Use `require_success()` for steps that require explicit success.
@@ -68,6 +72,7 @@ First release as a standalone crate, split out of CNMPlayer with its history pre
 - A single per-request deadline (`ApiClient::DEFAULT_TIMEOUT`, adjustable with `set_timeout`).
 - Cargo features `native-tls`, `gzip` and `brotli`, enabled by default.
 
-[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/alpaca-herd/cria/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/alpaca-herd/cria/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/alpaca-herd/cria/releases/tag/v0.1.0

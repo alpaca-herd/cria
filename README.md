@@ -46,7 +46,7 @@ The crate is published on crates.io as **`cria-api`** and imported as **`cria`**
 
 ```toml
 [dependencies]
-cria-api = "0.1"
+cria-api = "0.1.2"
 cyper = "0.9"
 compio = { version = "0.19", features = ["macros"] }
 ```
@@ -85,8 +85,7 @@ use `require_success()` only for steps requiring an explicit 200, not for QR pol
 For multiple pages, call `playlist_detail` once, construct `PlaylistSnapshot::from_detail(&response)`, then
 call `playlist_tracks_page(&snapshot, offset, limit, &query)`. Refresh by creating a new snapshot. For one
 page, use `playlist_track_all`. `cloud`, `cloud_upload_token`, `cloud_upload_complete` and
-`playlist_cover_update_with_image` complement the individual upload steps. These additions require a
-revision containing the changes listed under **Unreleased** in [CHANGELOG.md](CHANGELOG.md).
+`playlist_cover_update_with_image` complement the individual upload steps. These additions are available in [0.1.2](CHANGELOG.md).
 
 ## Client contract
 
@@ -122,7 +121,7 @@ crate in the build enables a TLS backend on `cyper`.
 
 ## Project status
 
-- Latest release: `0.1.1`, published on [crates.io](https://crates.io/crates/cria-api); API documentation on [docs.rs](https://docs.rs/cria-api).
+- Latest release: `0.1.2`, published on [crates.io](https://crates.io/crates/cria-api); API documentation on [docs.rs](https://docs.rs/cria-api).
 - Releases are tagged on GitHub and published to crates.io by CI; see [CHANGELOG.md](CHANGELOG.md) and the
   [GitHub Releases](https://github.com/alpaca-herd/cria/releases).
 - See [CONTRIBUTING.md](CONTRIBUTING.md) for intentional differences and excluded modules.

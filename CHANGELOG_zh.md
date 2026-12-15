@@ -10,6 +10,10 @@
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-15
+
+**从 0.1.1 升级：** 写操作须显式提供操作参数。`like` 与 `asc` 请传 `true`、`false`、`1` 或 `0`，不要传空字符串。需要判断成功时请检查业务码，不要只看兼容状态 `status`。
+
 ### 新增
 
 - `ApiResponse::business_code()` 与 `business_code_in()` 读取数字或字符串业务码；`require_success()` 用于要求明确成功的步骤。
@@ -60,6 +64,7 @@
 - 单一请求 deadline（`ApiClient::DEFAULT_TIMEOUT`，可用 `set_timeout` 调整）。
 - Cargo feature `native-tls`、`gzip`、`brotli`，默认启用。
 
-[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/alpaca-herd/cria/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/alpaca-herd/cria/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/alpaca-herd/cria/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/alpaca-herd/cria/releases/tag/v0.1.0
