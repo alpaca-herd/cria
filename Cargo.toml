@@ -37,6 +37,9 @@ brotli = ["cyper/brotli"]
 
 [dependencies]
 http = "1.5"
+url = "2"
+encoding_rs = "0.8"
+mime = "0.3"
 bytes = "1"
 async-lock = { version = "3", default-features = false }
 cyper = { version = "0.9", default-features = false, features = ["json"] }

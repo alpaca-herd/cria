@@ -53,6 +53,20 @@ fn link_overrides_text_and_encodes_each_uri_without_escaping_delimiters() {
 }
 
 #[test]
+fn validate_ipv6_before_encoding_the_original_link() {
+    let q = Query::new().param(
+        "link",
+        r#"["https://[::1]/playlist","https://[2001:db8::1]:8443/歌 单"]"#,
+    );
+    let songs = unpack(&import_data(&q).unwrap()["songs"]);
+    assert_eq!(songs[0]["url"], "https://%5B::1%5D/playlist");
+    assert_eq!(
+        songs[1]["url"],
+        "https://%5B2001:db8::1%5D:8443/%E6%AD%8C%20%E5%8D%95"
+    );
+}
+
+#[test]
 fn text_uses_one_local_timestamp_and_encode_uri_rules() {
     let query = Query::new().param("text", "歌\nA & B!~*'();,/?:@=+$#[]");
     let data = import_data(&query).unwrap();
@@ -84,6 +98,15 @@ async fn invalid_imports_do_not_send_even_one_request() {
         ("link", "[3]"),
         ("link", r#"["https://example.org", " "]"#),
         ("link", r#"["not a link"]"#),
+        (
+            "link",
+            r#"["https://example.org/valid", "https://:443/playlist"]"#,
+        ),
+        ("link", r#"["https:///playlist"]"#),
+        ("link", r#"["https://user@/playlist"]"#),
+        ("link", r#"["https://[::1/playlist"]"#),
+        ("link", r#"["https://example.org:abc/playlist"]"#),
+        ("link", r#"["https://bad host/playlist"]"#),
     ] {
         let query = Query::new().param(key, value);
         let result = api.playlist_import_name_task_create(&query).await;

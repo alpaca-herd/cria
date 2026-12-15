@@ -24,8 +24,8 @@ pub(crate) fn serve(
     serve_with(responses, |_| {})
 }
 
-pub(crate) fn serve_with(
-    responses: Vec<(&'static str, &'static str, &'static str)>,
+pub(crate) fn serve_with<B: AsRef<[u8]> + Send + 'static>(
+    responses: Vec<(&'static str, &'static str, B)>,
     mut before_reply: impl FnMut(usize) + Send + 'static,
 ) -> (ApiClient, JoinHandle<Vec<String>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -72,14 +72,16 @@ pub(crate) fn serve_with(
                 }
             }
             std::io::copy(&mut reader.take(length), &mut std::io::sink()).unwrap();
+            let body = body.as_ref();
             before_reply(requests.len());
             requests.push(head);
             write!(
                 stream,
-                "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             )
             .unwrap();
+            stream.write_all(&body).unwrap();
         }
         requests
     });

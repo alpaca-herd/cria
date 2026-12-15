@@ -21,9 +21,8 @@ impl ApiClient {
             .await?;
 
         // 仅补充可用性结论，不像上游那样用固定的 200 覆盖原业务码和明细。
-        let code = &response.body["data"][0]["code"];
         let playable = response.business_code() == Some(200)
-            && code.as_i64().or_else(|| code.as_str()?.parse().ok()) == Some(200);
+            && ApiResponse::business_code_in(&response.body["data"][0]) == Some(200);
         if let Some(body) = response.body.as_object_mut() {
             body.insert("success".into(), playable.into());
             if body

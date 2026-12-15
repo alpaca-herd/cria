@@ -2,9 +2,9 @@ use super::Query;
 use crate::error::{NcmError, Result};
 use crate::request::{ApiClient, ApiResponse, CryptoType};
 use chrono::Local;
-use http::Uri;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use url::Url;
 
 impl ApiClient {
     /// 歌单导入 - 元数据/文字/链接导入
@@ -78,14 +78,20 @@ fn import_data(query: &Query) -> Result<Value> {
         }
         let mut entries = Vec::with_capacity(links.len());
         for link in links {
-            let url = encode_uri(&link);
-            if !url
-                .parse::<Uri>()
-                .is_ok_and(|uri| uri.scheme().is_some() && uri.host().is_some())
+            // 在原始 URI 上验证 authority；不能用经 encodeURI 转义过的 IPv6 方括号判断主机。
+            // URL 解析器会宽松修复 https:///path 等链接，所以还需显式要求非空 authority。
+            let authority = link
+                .split_once("://")
+                .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default());
+            if authority.is_none_or(|host| host.is_empty() || host.contains(['\\', ' ']))
+                || link.trim() != link
+                || link.chars().any(char::is_control)
+                || !Url::parse(&link)
+                    .is_ok_and(|uri| uri.host_str().is_some_and(|host| !host.is_empty()))
             {
                 return Err(NcmError::InvalidParam("link 中必须是有效的链接".into()));
             }
-            entries.push(entry(url));
+            entries.push(entry(encode_uri(&link)));
         }
         serde_json::to_string(&entries)?
     } else {
