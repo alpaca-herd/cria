@@ -9,11 +9,10 @@ impl ApiClient {
     /// 新版评论
     /// 对应 /comment/new
     pub async fn comment_new(&self, query: &Query) -> Result<ApiResponse> {
-        let resource_type = query.get_or("type", "0");
-        let id = query.get_or("id", "0");
-        let sort_type = query.get_or("sortType", "99").parse::<i64>().unwrap_or(99);
-        let page_no = query.get_or("pageNo", "1").parse::<i64>().unwrap_or(1);
-        let page_size = query.get_or("pageSize", "20").parse::<i64>().unwrap_or(20);
+        let id = query.get("id").unwrap_or("0");
+        let sort_type = query.get_i64("sortType", 99);
+        let page_no = query.get_i64("pageNo", 1);
+        let page_size = query.get_i64("pageSize", 20);
 
         // 确定正确的 sortType（1 -> 99）
         let sort_type = if sort_type == 1 { 99 } else { sort_type };
@@ -25,10 +24,7 @@ impl ApiClient {
             _ => query.get_or("cursor", "0"),
         };
 
-        let thread_id = crate::util::config::RESOURCE_TYPE_MAP
-            .get(resource_type.as_str())
-            .map(|prefix| format!("{}{}", prefix, id))
-            .unwrap_or_default();
+        let thread_id = query.resource_thread(id).unwrap_or_default();
 
         let data = json!({
             "rid": id,

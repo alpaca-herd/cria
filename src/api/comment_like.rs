@@ -3,23 +3,21 @@ use crate::error::Result;
 /// 评论点赞
 /// 对应 Node.js module/comment_like.js
 use crate::request::{ApiClient, ApiResponse, CryptoType};
-use serde_json::json;
+use serde_json::{Value, json};
+
+fn payload(query: &Query) -> Result<Value> {
+    Ok(json!({
+        "threadId": query.action_thread()?,
+        "commentId": query.get("cid").unwrap_or("0")
+    }))
+}
 
 impl ApiClient {
     /// 评论点赞/取消点赞
-    /// 对应 /comment/like
+    /// 对应 /comment/like。`type=6` 必须传完整 `threadId`，不使用 `id`。
     pub async fn comment_like(&self, query: &Query) -> Result<ApiResponse> {
-        let t = query.get_or("t", "1");
-        let path = if t == "1" { "like" } else { "unlike" };
-        let resource_type = query.get_or("type", "0");
-        let thread_id = crate::util::config::RESOURCE_TYPE_MAP
-            .get(resource_type.as_str())
-            .map(|prefix| format!("{}{}", prefix, query.get_or("id", "0")))
-            .unwrap_or_default();
-        let data = json!({
-            "threadId": thread_id,
-            "commentId": query.get_or("cid", "0")
-        });
+        let path = if query.toggle()? { "like" } else { "unlike" };
+        let data = payload(query)?;
         self.request(
             &format!("/api/v1/comment/{}", path),
             data,
@@ -28,3 +26,6 @@ impl ApiClient {
         .await
     }
 }
+
+#[cfg(test)]
+mod tests;

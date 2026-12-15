@@ -9,12 +9,10 @@ impl ApiClient {
     /// 抱一抱评论
     /// 对应 /hug/comment
     pub async fn hug_comment(&self, query: &Query) -> Result<ApiResponse> {
-        let resource_type = query.get_or("type", "0");
-        let type_prefix = crate::util::config::RESOURCE_TYPE_MAP
-            .get(resource_type.as_str())
-            .copied()
-            .unwrap_or("R_SO_4_");
-        let thread_id = format!("{}{}", type_prefix, query.get_or("sid", "0"));
+        let type_prefix = query
+            .resource_prefix()
+            .unwrap_or_else(|| crate::util::config::RESOURCE_TYPE_MAP["0"]);
+        let thread_id = format!("{}{}", type_prefix, query.get("sid").unwrap_or("0"));
         let data = json!({
             "targetUserId": query.get_or("uid", "0"),
             "commentId": query.get_or("cid", "0"),
